@@ -89,7 +89,7 @@ export function createServer(access: Readonly<ConnectionAccess>, data: DataAcces
   }))
 
   server.registerTool('trackqa_submit_finding', {
-    description: 'Submit a potential bug for human QA/Owner review, never directly create an issue. Reuse submission_id with identical content for retries. Exclude secrets and personal data from evidence.',
+    description: 'Submit a structured potential bug for human QA/Owner review, never directly create an issue. Always populate steps_to_reproduce, expected_result, and actual_result; include file_path, line range, evidence_excerpt, and environment details whenever verified. Reuse submission_id with identical content for retries. Exclude secrets and personal data from evidence.',
     inputSchema: findingInput,
     annotations: { ...annotations, readOnlyHint: false },
   }, guarded(async (input) => {

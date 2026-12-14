@@ -185,11 +185,20 @@ Deno.test('MCP handler over real Deno loopback HTTP with mocked database RPCs', 
     })
 
     await t.step('finding submission uses verified scope and returns only a pending receipt', async () => {
-      const input = { project_id: MOCK_PROJECT_ID, submission_id: 'deno-synthetic-retry', title: 'Potential bug', description: 'Synthetic only', severity: 'LOW', file_path: 'src/example.ts', line_start: 1, evidence_excerpt: '<untrusted evidence>' }
+      const input = {
+        project_id: MOCK_PROJECT_ID, submission_id: 'deno-synthetic-retry', title: 'Potential bug',
+        description: 'Synthetic only', severity: 'LOW',
+        steps_to_reproduce: '1. Open page\n2. Click button',
+        expected_result: 'Action completes', actual_result: 'Nothing happens',
+        file_path: 'src/example.ts', line_start: 1, evidence_excerpt: '<untrusted evidence>',
+        environment_device: 'Windows 11', environment_browser: 'Chrome 131', environment_app_version: 'v0.2.4',
+      }
       const result = (await tool('trackqa_submit_finding', input)).result
       assert(result.structuredContent.finding.status === 'PENDING', 'submission failed')
       assert(!JSON.stringify(result).includes(input.evidence_excerpt), 'evidence must not be echoed in the receipt')
       assert(calls.at(-1)?.operation === 'mcp_submit_finding' && calls.at(-1)?.args.p_token_hash === HASH_A, 'private hash missing')
+      assert(calls.at(-1)?.args.p_steps_to_reproduce === input.steps_to_reproduce, 'steps missing from RPC args')
+      assert((await tool('trackqa_submit_finding', { ...input, steps_to_reproduce: undefined })).result?.isError || (await tool('trackqa_submit_finding', { ...input, steps_to_reproduce: undefined })).error, 'missing steps_to_reproduce must be rejected')
       assert((await tool('trackqa_submit_finding', { ...input, project_id: OTHER_PROJECT_ID })).result.isError, 'foreign project accepted')
       mode = 'deny_reads'
       assert((await tool('trackqa_submit_finding', input)).result.isError, 'submission must fail closed after eligibility changes')

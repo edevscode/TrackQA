@@ -10,11 +10,17 @@ export type AiFinding = {
   submission_id: string
   title: string
   description: string
+  steps_to_reproduce: string | null
+  expected_result: string | null
+  actual_result: string | null
   suggested_priority: IssuePriority
   file_path: string | null
   line_start: number | null
   line_end: number | null
   evidence_excerpt: string | null
+  environment_device: string | null
+  environment_browser: string | null
+  environment_app_version: string | null
   status: 'PENDING' | 'CONFIRMED' | 'REJECTED'
   reviewed_by: string | null
   reviewed_at: string | null

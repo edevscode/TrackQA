@@ -44,8 +44,14 @@ export function createDatabaseDataAccess(rpc: DatabaseRpc, hash: string, access:
       const result = rows(await rpc(operation, {
         p_token_hash: hash, p_project_id: projectId, p_submission_id: value.submission_id,
         p_title: value.title, p_description: value.description, p_severity: value.severity,
+        p_steps_to_reproduce: value.steps_to_reproduce,
+        p_expected_result: value.expected_result,
+        p_actual_result: value.actual_result,
         p_file_path: value.file_path ?? null, p_line_start: value.line_start ?? null,
         p_line_end: value.line_end ?? null, p_evidence_excerpt: value.evidence_excerpt ?? null,
+        p_environment_device: value.environment_device ?? null,
+        p_environment_browser: value.environment_browser ?? null,
+        p_environment_app_version: value.environment_app_version ?? null,
       }), findingReceipt, 1, operation)
       if (result.length !== 1) fail(operation, 'invalid_response')
       if (result[0].project_id !== projectId) fail(operation, 'scope')

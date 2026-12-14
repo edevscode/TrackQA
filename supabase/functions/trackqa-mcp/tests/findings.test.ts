@@ -8,7 +8,14 @@ const token = `tqm_${'a'.repeat(64)}`
 const hash = createHash('sha256').update(token).digest('hex')
 const key = 'sb_secret_synthetic_findings_test_key_only'
 const identity = { connection_id: '66666666-6666-4666-8666-666666666666', user_id: '77777777-7777-4777-8777-777777777777', project_id: MOCK_PROJECT_ID }
-const input = { project_id: MOCK_PROJECT_ID, submission_id: 'synthetic-stable-key', title: 'Potential bug', description: 'Synthetic reproduction', severity: 'HIGH', file_path: 'src/example.ts', line_start: 1, line_end: 2, evidence_excerpt: '<script>untrusted text</script>' }
+const input = {
+  project_id: MOCK_PROJECT_ID, submission_id: 'synthetic-stable-key', title: 'Potential bug',
+  description: 'Synthetic overview', severity: 'HIGH',
+  steps_to_reproduce: '1. Open checkout\n2. Click Pay',
+  expected_result: 'Order submits once', actual_result: 'Order submits twice',
+  file_path: 'src/example.ts', line_start: 1, line_end: 2, evidence_excerpt: '<script>untrusted text</script>',
+  environment_device: 'Windows 11 Desktop', environment_browser: 'Chrome 131', environment_app_version: 'v0.2.4',
+}
 const receipt = { id: '88888888-8888-4888-8888-888888888888', project_id: MOCK_PROJECT_ID, status: 'PENDING', issue_id: null, created_at: '2026-11-01T00:00:00+00:00' }
 
 function harness() {
@@ -55,7 +62,13 @@ test('fifth tool uses private verified hash and exact SQL submission arguments; 
   assert.deepEqual(h.calls[1], { operation: 'mcp_submit_finding', args: {
     p_token_hash: hash, p_project_id: MOCK_PROJECT_ID, p_submission_id: input.submission_id,
     p_title: input.title, p_description: input.description, p_severity: input.severity,
+    p_steps_to_reproduce: input.steps_to_reproduce,
+    p_expected_result: input.expected_result,
+    p_actual_result: input.actual_result,
     p_file_path: input.file_path, p_line_start: input.line_start, p_line_end: input.line_end, p_evidence_excerpt: input.evidence_excerpt,
+    p_environment_device: input.environment_device,
+    p_environment_browser: input.environment_browser,
+    p_environment_app_version: input.environment_app_version,
   } })
 })
 
@@ -68,10 +81,17 @@ test('identical retries preserve submission ID and payload; reviewed receipts ar
   assert.equal((await h.call()).rpc.result.structuredContent.finding.status, 'CONFIRMED')
 })
 
-test('omitted location and evidence are sent as SQL nulls', async () => {
+test('omitted optional location, evidence, and environment fields are sent as SQL nulls', async () => {
   const h = harness()
-  await h.call({ project_id: MOCK_PROJECT_ID, submission_id: 'no-location', title: 'Potential bug', description: 'Synthetic', severity: 'LOW' })
-  for (const name of ['p_file_path', 'p_line_start', 'p_line_end', 'p_evidence_excerpt']) assert.equal(h.calls[1].args[name], null)
+  await h.call({
+    project_id: MOCK_PROJECT_ID, submission_id: 'no-location', title: 'Potential bug',
+    description: 'Synthetic', severity: 'LOW',
+    steps_to_reproduce: '1. Open page', expected_result: 'Works', actual_result: 'Fails',
+  })
+  for (const name of [
+    'p_file_path', 'p_line_start', 'p_line_end', 'p_evidence_excerpt',
+    'p_environment_device', 'p_environment_browser', 'p_environment_app_version',
+  ]) assert.equal(h.calls[1].args[name], null)
 })
 
 test('client project cannot override verified connection scope', async () => {
@@ -83,6 +103,12 @@ test('client project cannot override verified connection scope', async () => {
 
 for (const changes of [
   { title: '' }, { title: '   ' }, { description: '' }, { description: 'x'.repeat(8001) },
+  { steps_to_reproduce: undefined }, { steps_to_reproduce: '   ' }, { steps_to_reproduce: 'x'.repeat(4001) },
+  { expected_result: undefined }, { expected_result: '' }, { expected_result: 'x'.repeat(2001) },
+  { actual_result: undefined }, { actual_result: '  ' }, { actual_result: 'x'.repeat(2001) },
+  { environment_device: ' ' }, { environment_device: 'x'.repeat(201) },
+  { environment_browser: '' }, { environment_browser: 'x'.repeat(201) },
+  { environment_app_version: '  ' }, { environment_app_version: 'x'.repeat(201) },
   { severity: 'URGENT' }, { submission_id: '' }, { submission_id: 'x'.repeat(129) },
   { file_path: '' }, { file_path: 'x'.repeat(1025) }, { line_start: 0 }, { line_start: 4, line_end: 2 },
   { line_start: undefined, line_end: 2 }, { file_path: undefined }, { evidence_excerpt: 'x'.repeat(4001) },

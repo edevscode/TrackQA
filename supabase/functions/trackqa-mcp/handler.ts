@@ -5,7 +5,7 @@ import { createMockDataAccess } from './mock-data.ts'
 import type { DataAccess } from './mock-data.ts'
 import { createServer } from './tools.ts'
 
-export const MAX_REQUEST_BYTES = 16_384
+export const MAX_REQUEST_BYTES = 32_768
 
 interface EndpointOptions {
   // Trusted in-process authorizer; the Edge entry point installs bearer auth.
@@ -42,7 +42,7 @@ function isBatchJson(bytes: Uint8Array): boolean {
   return false
 }
 
-async function readBoundedBody(request: Request, maxBytes: number): Promise<Uint8Array | null> {
+async function readBoundedBody(request: Request, maxBytes: number): Promise<Uint8Array<ArrayBuffer> | null> {
   if (!request.body) return new Uint8Array(0)
   const reader = request.body.getReader()
   const chunks: Uint8Array[] = []
@@ -105,7 +105,7 @@ export function createEndpoint(options: EndpointOptions = {}) {
       if (!access) return failure(403, 'Connection unavailable.')
 
       // Bound actual request bytes and reject JSON-RPC batch arrays to prevent RPC amplification.
-      let rawBytes: Uint8Array | null
+      let rawBytes: Uint8Array<ArrayBuffer> | null
       try {
         rawBytes = await readBoundedBody(request, MAX_REQUEST_BYTES)
       } catch {

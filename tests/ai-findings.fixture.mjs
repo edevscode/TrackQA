@@ -29,10 +29,22 @@ export async function assertAiFindings(db, t) {
       finally { await db.exec('rollback to savepoint finding_case; release savepoint finding_case; reset role') }
     })
   }
-  const submitSql = 'select * from public.mcp_submit_finding($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)'
+  const submitSql = 'select * from public.mcp_submit_finding($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)'
   const reviewSql = 'select * from public.review_ai_finding($1,$2,$3)'
-  const payload = (changes = {}) => ({ hash: f.hash, project: f.project, key: randomUUID(), title: 'Synthetic potential bug', description: 'Synthetic reproduction details', severity: 'HIGH', file: 'src/example.ts', start: 12, end: 14, evidence: '<script>untrusted()</script>\nNever execute this text', ...changes })
-  const args = (p) => [p.hash, p.project, p.key, p.title, p.description, p.severity, p.file, p.start, p.end, p.evidence]
+  const payload = (changes = {}) => ({
+    hash: f.hash, project: f.project, key: randomUUID(),
+    title: 'Synthetic potential bug', description: 'Synthetic overview', severity: 'HIGH',
+    steps: '1. Open form\n2. Click submit', expected: 'Form submits cleanly', actual: 'Button stays disabled',
+    file: 'src/example.ts', start: 12, end: 14, evidence: '<script>untrusted()</script>\nNever execute this text',
+    device: 'Windows 11 Desktop', browser: 'Chrome 131', appVersion: 'v0.2.4',
+    ...changes,
+  })
+  const args = (p) => [
+    p.hash, p.project, p.key, p.title, p.description, p.severity,
+    p.steps, p.expected, p.actual,
+    p.file, p.start, p.end, p.evidence,
+    p.device, p.browser, p.appVersion,
+  ]
   const submit = (p = payload()) => backend(async () => (await db.query(submitSql, args(p))).rows[0])
   const review = (id, decision, actor = f.qa) => human(actor, async () => (await db.query(reviewSql, [id, decision, 'Human review note'])).rows[0])
   const count = async (table) => (await db.query(`select count(*)::int as n from public.${table}`)).rows[0].n
@@ -60,7 +72,13 @@ export async function assertAiFindings(db, t) {
           const value = JSON.parse(String(init.body))
           const result = await backend(async () => {
             if (operation === 'resolve_mcp_connection') return db.query('select * from public.resolve_mcp_connection($1)', [value.p_token_hash])
-            if (operation === 'mcp_submit_finding') return db.query(submitSql, [value.p_token_hash, value.p_project_id, value.p_submission_id, value.p_title, value.p_description, value.p_severity, value.p_file_path, value.p_line_start, value.p_line_end, value.p_evidence_excerpt])
+            if (operation === 'mcp_submit_finding') return db.query(submitSql, [
+              value.p_token_hash, value.p_project_id, value.p_submission_id,
+              value.p_title, value.p_description, value.p_severity,
+              value.p_steps_to_reproduce, value.p_expected_result, value.p_actual_result,
+              value.p_file_path, value.p_line_start, value.p_line_end, value.p_evidence_excerpt,
+              value.p_environment_device, value.p_environment_browser, value.p_environment_app_version,
+            ])
             if (operation === 'mcp_get_issue') return db.query('select * from public.mcp_get_issue($1,$2)', [value.p_token_hash, value.p_issue_id])
             throw new Error('Unexpected offline operation')
           })
@@ -79,7 +97,13 @@ export async function assertAiFindings(db, t) {
         assert.equal(rpc.result?.isError, undefined, 'expected successful tool invocation')
         return rpc.result.structuredContent
       }
-      const input = { project_id: f.project, submission_id: randomUUID(), title: 'End-to-end synthetic finding', description: 'In-memory only', severity: 'LOW', evidence_excerpt: '<untrusted>' }
+      const input = {
+        project_id: f.project, submission_id: randomUUID(), title: 'End-to-end synthetic finding',
+        description: 'In-memory only', severity: 'LOW',
+        steps_to_reproduce: '1. Open login\n2. Submit', expected_result: 'Redirects to dashboard', actual_result: 'Stays on login',
+        evidence_excerpt: '<untrusted>',
+        environment_device: 'Windows 11', environment_browser: 'Chrome 131', environment_app_version: 'v0.2.4',
+      }
       const submitted = (await tool('trackqa_submit_finding', input)).finding
       assert.equal(submitted.status, 'PENDING')
       assert.equal(await count('issues'), baselineIssues)
@@ -89,6 +113,13 @@ export async function assertAiFindings(db, t) {
       assert.equal(issue.title, input.title)
       assert.equal(issue.project_id, f.project)
       assert.equal(issue.status, 'OPEN')
+      const issueRow = (await db.query('select steps_to_reproduce, expected_result, actual_result, environment_device, environment_browser, environment_app_version from public.issues where id=$1', [confirmed.issue_id])).rows[0]
+      assert.equal(issueRow.steps_to_reproduce, input.steps_to_reproduce)
+      assert.equal(issueRow.expected_result, input.expected_result)
+      assert.equal(issueRow.actual_result, input.actual_result)
+      assert.equal(issueRow.environment_device, input.environment_device)
+      assert.equal(issueRow.environment_browser, input.environment_browser)
+      assert.equal(issueRow.environment_app_version, input.environment_app_version)
       assert.equal(await count('issues'), baselineIssues + 1)
       assert.equal((await review(submitted.id, 'CONFIRMED')).issue_id, issue.id)
       assert.equal(await count('issues'), baselineIssues + 1)
@@ -96,7 +127,16 @@ export async function assertAiFindings(db, t) {
 
     await check('RPC argument names, output shapes, restricted grants and safe search paths', async () => {
       const contracts = [
-        ['public.mcp_submit_finding(text,uuid,text,text,text,public.issue_priority,text,integer,integer,text)', 'service_role', ['p_token_hash', 'p_project_id', 'p_submission_id', 'p_title', 'p_description', 'p_severity', 'p_file_path', 'p_line_start', 'p_line_end', 'p_evidence_excerpt']],
+        [
+          'public.mcp_submit_finding(text,uuid,text,text,text,public.issue_priority,text,text,text,text,integer,integer,text,text,text,text)',
+          'service_role',
+          [
+            'p_token_hash', 'p_project_id', 'p_submission_id', 'p_title', 'p_description', 'p_severity',
+            'p_steps_to_reproduce', 'p_expected_result', 'p_actual_result',
+            'p_file_path', 'p_line_start', 'p_line_end', 'p_evidence_excerpt',
+            'p_environment_device', 'p_environment_browser', 'p_environment_app_version',
+          ],
+        ],
         ['public.review_ai_finding(uuid,text,text)', 'authenticated', ['p_finding_id', 'p_decision', 'p_review_note']],
       ]
       for (const [signature, allowed, names] of contracts) {
@@ -130,6 +170,8 @@ export async function assertAiFindings(db, t) {
       const first = await submit(p)
       assert.deepEqual(await submit(p), first)
       await backend(() => denied(submitSql, args({ ...p, evidence: 'Changed evidence' }), '22023'))
+      await backend(() => denied(submitSql, args({ ...p, steps: 'Changed steps' }), '22023'))
+      await backend(() => denied(submitSql, args({ ...p, device: 'macOS' }), '22023'))
       assert.equal((await db.query('select count(*)::int as n from public.ai_findings where connection_id=$1 and submission_id=$2', [f.connection, p.key])).rows[0].n, 1)
       assert.equal((await db.query('select evidence_excerpt from public.ai_findings where id=$1', [first.id])).rows[0].evidence_excerpt, p.evidence)
     })
@@ -138,11 +180,17 @@ export async function assertAiFindings(db, t) {
       ['long description', { description: 'x'.repeat(8001) }], ['long title', { title: 'x'.repeat(241) }],
       ['missing key', { key: null }], ['long key', { key: 'x'.repeat(129) }],
       ['oversized evidence', { evidence: 'x'.repeat(4001) }], ['missing severity', { severity: null }],
+      ['missing steps', { steps: null }], ['blank steps', { steps: '  ' }], ['long steps', { steps: 'x'.repeat(4001) }],
+      ['missing expected', { expected: null }], ['blank expected', { expected: '  ' }], ['long expected', { expected: 'x'.repeat(2001) }],
+      ['missing actual', { actual: null }], ['blank actual', { actual: '  ' }], ['long actual', { actual: 'x'.repeat(2001) }],
+      ['blank device', { device: '  ' }], ['long device', { device: 'x'.repeat(201) }],
+      ['blank browser', { browser: '' }], ['long browser', { browser: 'x'.repeat(201) }],
+      ['blank app version', { appVersion: ' ' }], ['long app version', { appVersion: 'x'.repeat(201) }],
       ['lines without path', { file: null }], ['end without start', { start: null }],
       ['reversed lines', { start: 14, end: 12 }], ['invalid line', { start: 0 }], ['empty path', { file: '' }],
     ]) await check(`input validation: ${name}`, () => backend(() => denied(submitSql, args(payload(change)), '22023')))
-    await check('file and line range are optional', async () => {
-      assert.equal((await submit(payload({ file: null, start: null, end: null, evidence: null }))).status, 'PENDING')
+    await check('file, line range, evidence, and environment are optional', async () => {
+      assert.equal((await submit(payload({ file: null, start: null, end: null, evidence: null, device: null, browser: null, appVersion: null }))).status, 'PENDING')
     })
     await check('cross-project and unknown token submission are denied', async () => {
       for (const change of [{ project: f.otherProject }, { hash: '0'.repeat(64) }, { hash: null }]) await backend(() => denied(submitSql, args(payload(change))))
@@ -188,6 +236,12 @@ export async function assertAiFindings(db, t) {
       assert.equal(issue.title, p.title)
       assert.equal(issue.assignee_id, null)
       assert.equal(issue.deadline_mode, 'none')
+      assert.equal(issue.steps_to_reproduce, p.steps)
+      assert.equal(issue.expected_result, p.expected)
+      assert.equal(issue.actual_result, p.actual)
+      assert.equal(issue.environment_device, p.device)
+      assert.equal(issue.environment_browser, p.browser)
+      assert.equal(issue.environment_app_version, p.appVersion)
       assert.ok(issue.description.includes(p.evidence) && issue.description.includes('src/example.ts:12-14'))
       assert.equal((await db.query("select count(*)::int as n from public.issue_activity where issue_id=$1 and action='CREATED' and actor_id=$2", [issue.id, f[actor]])).rows[0].n, 1)
       const stored = (await db.query('select * from public.ai_findings where id=$1', [finding.id])).rows[0]

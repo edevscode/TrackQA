@@ -259,7 +259,8 @@ begin
 
   -- Submission #200 succeeds.
   select id into v_first_id from public.mcp_submit_finding(
-    v_hash, f.project_id, 'sub-200', 'Finding 200', 'Desc 200', 'LOW'::public.issue_priority
+    v_hash, f.project_id, 'sub-200', 'Finding 200', 'Desc 200', 'LOW'::public.issue_priority,
+    '1. Open page', 'Page loads', 'Page crashes'
   );
   if v_first_id is null then
     raise exception '200th pending finding must succeed';
@@ -267,7 +268,8 @@ begin
 
   -- Idempotent retry of sub-200 still succeeds at cap.
   select id into v_retry_id from public.mcp_submit_finding(
-    v_hash, f.project_id, 'sub-200', 'Finding 200', 'Desc 200', 'LOW'::public.issue_priority
+    v_hash, f.project_id, 'sub-200', 'Finding 200', 'Desc 200', 'LOW'::public.issue_priority,
+    '1. Open page', 'Page loads', 'Page crashes'
   );
   if v_retry_id <> v_first_id then
     raise exception 'Idempotent retry at cap must return existing finding id';
@@ -276,7 +278,8 @@ begin
   -- Submission #201 must fail with SQLSTATE 54000 (program_limit_exceeded).
   begin
     perform public.mcp_submit_finding(
-      v_hash, f.project_id, 'sub-201', 'Finding 201', 'Desc 201', 'LOW'::public.issue_priority
+      v_hash, f.project_id, 'sub-201', 'Finding 201', 'Desc 201', 'LOW'::public.issue_priority,
+      '1. Open page', 'Page loads', 'Page crashes'
     );
     raise exception '201st pending finding must be rejected';
   exception when program_limit_exceeded then

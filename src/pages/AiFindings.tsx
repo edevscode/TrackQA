@@ -13,7 +13,7 @@ import type { AiFinding, FindingReceipt } from '../lib/database.types'
 
 type Finding = AiFinding & { reviewer: { full_name: string | null } | null }
 type Decision = 'CONFIRMED' | 'REJECTED'
-const fields = 'id,project_id,connection_id,submission_id,title,description,suggested_priority,file_path,line_start,line_end,evidence_excerpt,status,reviewed_by,reviewed_at,review_note,issue_id,created_at,updated_at,reviewer:profiles!ai_findings_reviewed_by_fkey(full_name)' as const
+const fields = 'id,project_id,connection_id,submission_id,title,description,steps_to_reproduce,expected_result,actual_result,suggested_priority,file_path,line_start,line_end,evidence_excerpt,environment_device,environment_browser,environment_app_version,status,reviewed_by,reviewed_at,review_note,issue_id,created_at,updated_at,reviewer:profiles!ai_findings_reviewed_by_fkey(full_name)' as const
 const pageSize = 25
 const statusLabel = { PENDING: 'Pending Review', CONFIRMED: 'Confirmed', REJECTED: 'Rejected' }
 
@@ -175,7 +175,57 @@ function Findings({ projectId, archived }: { projectId: string; archived: boolea
                 <ChevronDown size={18} className={`shrink-0 text-on-surface-variant ${selected === row.id ? 'rotate-180' : ''}`} />
               </button>
               {selected === row.id && <div className="space-y-md border-t border-outline-variant p-md">
-                <p className="whitespace-pre-wrap break-words text-body-md text-on-surface">{row.description}</p>
+                <div>
+                  <p className="mb-xs text-label-md font-semibold uppercase tracking-wider text-on-surface-variant">Description</p>
+                  <p className="whitespace-pre-wrap break-words text-body-md text-on-surface">{row.description}</p>
+                </div>
+                {row.steps_to_reproduce && (
+                  <div>
+                    <p className="mb-xs text-label-md font-semibold uppercase tracking-wider text-on-surface-variant">Steps to Reproduce</p>
+                    <div className="rounded-md border border-outline-variant bg-surface-container-low p-sm font-mono text-code-sm leading-relaxed text-on-surface whitespace-pre-wrap break-words">{row.steps_to_reproduce}</div>
+                  </div>
+                )}
+                {(row.expected_result || row.actual_result) && (
+                  <div className="grid grid-cols-1 gap-sm sm:grid-cols-2">
+                    {row.expected_result && (
+                      <div className="rounded-md border border-outline-variant bg-surface-container-low p-sm">
+                        <div className="mb-xs flex items-center justify-between gap-xs">
+                          <span className="text-label-md font-semibold uppercase tracking-wider text-on-surface-variant">Expected Outcome</span>
+                          <span className="rounded bg-emerald-500/10 px-1 py-0.2 font-mono text-code-xs text-emerald-700 dark:text-emerald-400">TARGET</span>
+                        </div>
+                        <p className="whitespace-pre-wrap break-words text-body-md text-on-surface">{row.expected_result}</p>
+                      </div>
+                    )}
+                    {row.actual_result && (
+                      <div className="rounded-md border border-outline-variant bg-surface-container-low p-sm">
+                        <div className="mb-xs flex items-center justify-between gap-xs">
+                          <span className="text-label-md font-semibold uppercase tracking-wider text-on-surface-variant">Actual Observed Failure</span>
+                          <span className="rounded bg-rose-500/10 px-1 py-0.2 font-mono text-code-xs text-rose-700 dark:text-rose-400">ANOMALY</span>
+                        </div>
+                        <p className="whitespace-pre-wrap break-words text-body-md text-on-surface">{row.actual_result}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {(row.environment_device || row.environment_browser || row.environment_app_version) && (
+                  <div>
+                    <p className="mb-xs text-label-md font-semibold uppercase tracking-wider text-on-surface-variant">Environment</p>
+                    <div className="grid grid-cols-1 gap-xs sm:grid-cols-3">
+                      <div className="rounded border border-outline-variant bg-surface-container-low p-sm">
+                        <span className="block font-mono text-code-xs uppercase text-on-surface-variant">Device / OS</span>
+                        <span className="break-words font-mono text-code-sm font-semibold text-on-surface">{row.environment_device || '—'}</span>
+                      </div>
+                      <div className="rounded border border-outline-variant bg-surface-container-low p-sm">
+                        <span className="block font-mono text-code-xs uppercase text-on-surface-variant">Browser / Runtime</span>
+                        <span className="break-words font-mono text-code-sm font-semibold text-on-surface">{row.environment_browser || '—'}</span>
+                      </div>
+                      <div className="rounded border border-outline-variant bg-surface-container-low p-sm">
+                        <span className="block font-mono text-code-xs uppercase text-on-surface-variant">Build / Version</span>
+                        <span className="break-words font-mono text-code-sm font-semibold text-on-surface">{row.environment_app_version || '—'}</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 {row.file_path && <p className="break-all font-mono text-code-sm text-on-surface-variant">{row.file_path}{row.line_start !== null ? `:${row.line_start}` : ''}{row.line_end !== null ? `–${row.line_end}` : ''}</p>}
                 {row.evidence_excerpt && <div><p className="mb-xs text-label-md font-semibold text-on-surface-variant">AI-supplied evidence · untrusted text</p><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-container-low p-md font-mono text-code-sm text-on-surface">{row.evidence_excerpt}</pre></div>}
                 {row.status === 'PENDING' ? <>
