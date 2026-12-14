@@ -13,7 +13,6 @@ import { useDialogFocus } from '../hooks/useDialogFocus'
 import { saveIssueAttachment, resolveAttachmentUrls, removeAttachmentFile } from '../lib/attachments'
 import {
   AlertCircle,
-  Bug,
   Check,
   ChevronDown,
   ChevronRight,
@@ -76,26 +75,26 @@ const priorityConfig: Record<
   CRITICAL: {
     label: 'Critical',
     icon: ChevronsUp,
-    badgeClass: 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400',
+    badgeClass: 'border-rose-600/30 bg-rose-500/10 text-rose-900',
     iconClass: 'text-rose-600',
   },
   HIGH: {
     label: 'High',
     icon: ChevronUp,
-    badgeClass: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400',
-    iconClass: 'text-amber-600',
+    badgeClass: 'border-amber-600/30 bg-amber-500/10 text-amber-900',
+    iconClass: 'text-amber-700',
   },
   MEDIUM: {
     label: 'Medium',
     icon: Equal,
     badgeClass: 'border-outline-variant bg-surface-container-low text-on-surface-variant',
-    iconClass: 'text-outline',
+    iconClass: 'text-on-surface-variant',
   },
   LOW: {
     label: 'Low',
     icon: ChevronDown,
     badgeClass: 'border-outline-variant bg-surface-container-low text-on-surface-variant',
-    iconClass: 'text-outline',
+    iconClass: 'text-on-surface-variant',
   },
 }
 
@@ -105,33 +104,33 @@ const statusConfig: Record<
 > = {
   OPEN: {
     label: issueStatusLabels.OPEN,
-    dotClass: 'bg-outline',
+    dotClass: 'bg-slate-400',
     badgeClass: 'border-outline-variant bg-surface-container-low text-on-surface-variant',
   },
   IN_PROGRESS: {
     label: issueStatusLabels.IN_PROGRESS,
-    dotClass: 'bg-primary',
-    badgeClass: 'border-primary/30 bg-primary-fixed/30 text-primary',
+    dotClass: 'bg-sky-500',
+    badgeClass: 'border-sky-600/30 bg-sky-500/10 text-sky-900',
   },
   FOR_TESTING: {
     label: issueStatusLabels.FOR_TESTING,
-    dotClass: 'bg-amber-500 animate-pulse',
-    badgeClass: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400',
+    dotClass: 'bg-indigo-500',
+    badgeClass: 'border-indigo-600/30 bg-indigo-500/10 text-indigo-900',
   },
   PASSED: {
     label: issueStatusLabels.PASSED,
     dotClass: 'bg-emerald-500',
-    badgeClass: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+    badgeClass: 'border-emerald-600/30 bg-emerald-500/10 text-emerald-900',
   },
   FAILED: {
     label: issueStatusLabels.FAILED,
     dotClass: 'bg-rose-500',
-    badgeClass: 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400',
+    badgeClass: 'border-rose-600/30 bg-rose-500/10 text-rose-900',
   },
   DONE: {
     label: issueStatusLabels.DONE,
-    dotClass: 'bg-slate-400',
-    badgeClass: 'border-outline-variant bg-surface-container-low text-on-surface-variant',
+    dotClass: 'bg-emerald-600',
+    badgeClass: 'border-emerald-600/25 bg-emerald-500/10 text-emerald-900',
   },
 }
 
@@ -727,124 +726,112 @@ function IssueDetail() {
       <div className="flex flex-1 flex-col min-w-0">
         <TopBar />
 
-        <main className="mx-auto w-full max-w-[1360px] flex-1 px-md py-md lg:px-lg lg:py-lg">
-          {/* Breadcrumb & Navigation */}
-          <div className="mb-sm flex items-center justify-between text-body-md text-on-surface-variant">
-            <div className="flex items-center gap-xs">
-              <Link to={returnQueue.to} className="text-body-md text-on-surface-variant hover:text-primary transition-colors">
-                {returnQueue.label}
-              </Link>
-              <ChevronRight size={14} className="text-outline" />
-              <span className="font-mono text-code-xs font-bold text-on-surface">
-                {ticketAnchor}
-              </span>
-            </div>
-            <div className="flex items-center gap-xs">
-              <span className="font-mono text-code-xs text-outline">ID: {issue.id.slice(0, 8)}</span>
-            </div>
+        <main className="mx-auto w-full max-w-[1200px] flex-1 px-md py-md lg:px-lg lg:py-lg">
+          {/* Breadcrumb */}
+          <div className="mb-sm flex items-center gap-xs text-body-md text-on-surface-variant">
+            <Link to={returnQueue.to} className="font-medium text-on-surface-variant hover:text-primary transition-colors">
+              {returnQueue.label}
+            </Link>
+            <ChevronRight size={14} className="text-on-surface-variant" />
+            <span className="font-mono text-code-xs font-semibold text-on-surface">
+              {ticketAnchor}
+            </span>
           </div>
 
-          {/* Issue Header Banner */}
-          <div className="mb-md flex flex-col gap-sm rounded-lg border border-outline-variant bg-surface-container-lowest p-md lg:flex-row lg:items-center lg:justify-between">
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-xs sm:gap-sm">
-                <span className="rounded bg-surface-container-highest px-xs py-0.5 font-mono text-code-sm font-bold text-on-surface tracking-tight">
-                  {ticketAnchor}
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded border px-xs py-0.5 text-label-md font-semibold ${StatusInfo.badgeClass}`}
-                >
-                  <span className={`h-1.5 w-1.5 rounded-full ${StatusInfo.dotClass}`} />
-                  {StatusInfo.label}
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1 rounded border px-xs py-0.5 text-label-md font-semibold ${PriorityInfo.badgeClass}`}
-                >
-                  <PriorityIcon size={13} className={PriorityInfo.iconClass} />
-                  {PriorityInfo.label}
-                </span>
-              </div>
-              <h1 className="mt-xs text-headline-lg font-bold tracking-tight text-on-surface break-words">
-                {issue.title}
-              </h1>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-xs">
-              {canManageIssue && (
-                <button
-                  type="button"
-                  onClick={openEditModal}
-                  className="inline-flex items-center gap-xs rounded-md border border-outline-variant bg-surface-container-lowest px-md py-xs text-label-md font-semibold text-on-surface hover:bg-surface-container transition-colors"
-                >
-                  <Pencil size={14} className="text-outline" />
-                  <span>Edit</span>
-                </button>
-              )}
-              {canDeleteIssue && (
-                <button
-                  type="button"
-                  onClick={handleDeleteIssue}
-                  className="inline-flex items-center gap-xs rounded-md border border-outline-variant bg-surface-container-lowest px-md py-xs text-label-md font-semibold text-error hover:bg-rose-500/10 hover:border-rose-500/30 transition-colors"
-                >
-                  <Trash2 size={14} />
-                  <span>Delete</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          <DeadlineSummary issue={issue} />
-          <DeadlineHistoryPanel entries={deadlineHistory} members={members} />
-
-          {/* Precision Lab QA Workflow Stepper */}
+          {/* Calm Issue Header + Embedded Compact Workflow Track */}
           <div className="mb-md overflow-hidden rounded-lg border border-outline-variant bg-surface-container-lowest">
-            <div className="grid grid-cols-2 divide-y divide-outline-variant sm:grid-cols-5 sm:divide-y-0 sm:divide-x">
+            <div className="flex flex-col gap-sm p-md lg:flex-row lg:items-start lg:justify-between lg:gap-md">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-xs">
+                  <span className="rounded bg-primary-fixed px-xs py-0.5 font-mono text-code-xs font-semibold text-on-primary-fixed">
+                    {ticketAnchor}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-sm py-0.5 text-label-md font-semibold ${StatusInfo.badgeClass}`}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${StatusInfo.dotClass}`} />
+                    {StatusInfo.label}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-sm py-0.5 text-label-md font-semibold ${PriorityInfo.badgeClass}`}
+                  >
+                    <PriorityIcon size={13} className={PriorityInfo.iconClass} />
+                    {PriorityInfo.label}
+                  </span>
+                </div>
+                <h1
+                  className={`mt-sm text-headline-lg font-bold tracking-tight break-words ${
+                    isDone ? 'text-on-surface-variant line-through' : 'text-on-surface'
+                  }`}
+                >
+                  {issue.title}
+                </h1>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-xs">
+                {canManageIssue && (
+                  <button
+                    type="button"
+                    onClick={openEditModal}
+                    className="inline-flex h-9 shrink-0 items-center gap-xs whitespace-nowrap rounded-md border border-outline-variant bg-surface-container-lowest px-md text-body-md font-medium text-on-surface hover:bg-surface-container transition-colors"
+                  >
+                    <Pencil size={14} className="text-on-surface-variant" />
+                    <span>Edit</span>
+                  </button>
+                )}
+                {canDeleteIssue && (
+                  <button
+                    type="button"
+                    onClick={handleDeleteIssue}
+                    className="inline-flex h-9 shrink-0 items-center gap-xs whitespace-nowrap rounded-md border border-outline-variant bg-surface-container-lowest px-md text-body-md font-medium text-error hover:bg-rose-500/10 hover:border-rose-600/30 transition-colors"
+                  >
+                    <Trash2 size={14} />
+                    <span>Delete</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Compact Calm 5-Stage Workflow Progress Track */}
+            <ol
+              aria-label="Issue workflow stages"
+              className="grid grid-cols-2 gap-xs border-t border-outline-variant bg-surface-container-low px-md py-sm sm:grid-cols-5"
+            >
               {workflowSteps.map((step, idx) => {
-                const isPassed = idx < currentStepIdx
-                const isCurrent = idx === currentStepIdx
+                const isPassed = idx < currentStepIdx || (isDone && idx === currentStepIdx)
+                const isCurrent = idx === currentStepIdx && !isDone
                 const isFailureState = step.status === 'FOR_TESTING' && issue.status === 'FAILED'
 
                 return (
-                  <div
+                  <li
                     key={step.status}
-                    className={`flex flex-col justify-between p-sm transition-colors ${
+                    aria-current={isCurrent ? 'step' : undefined}
+                    className={`flex items-center gap-xs rounded-md px-sm py-xs text-label-md transition-colors ${
                       isCurrent
                         ? isFailureState
-                          ? 'bg-rose-500/10 text-rose-800 dark:text-rose-300'
-                          : 'bg-primary-fixed/40 text-primary'
+                          ? 'bg-rose-500/12 font-semibold text-rose-900'
+                          : 'bg-primary-fixed/60 font-semibold text-primary'
                         : isPassed
-                          ? 'bg-surface-container-low text-on-surface'
+                          ? 'font-medium text-on-surface'
                           : 'text-on-surface-variant'
                     }`}
                   >
-                    <div className="flex items-center justify-between text-code-xs font-mono">
-                      <span className="font-semibold text-outline">{step.stepNumber}</span>
-                      {isPassed && <Check size={14} className="text-emerald-600" />}
-                      {isCurrent && isFailureState && <XCircle size={14} className="text-rose-600" />}
-                      {isCurrent && !isFailureState && (
-                        <span className="h-2 w-2 rounded-full bg-primary animate-ping" />
-                      )}
-                    </div>
-                    <div className="mt-xs">
-                      <p
-                        className={`text-label-md font-bold uppercase tracking-wider ${
-                          isFailureState
-                            ? 'text-rose-700 dark:text-rose-400'
-                            : isCurrent
-                              ? 'text-primary'
-                              : 'text-on-surface'
-                        }`}
-                      >
-                        {isFailureState ? issueStatusLabels.FAILED : step.label}
-                      </p>
-                      <p className="font-mono text-code-xs text-on-surface-variant">
-                        {isCurrent ? 'Current Stage' : isPassed ? 'Completed' : 'Pending'}
-                      </p>
-                    </div>
-                  </div>
+                    {isPassed ? (
+                      <Check size={14} className="shrink-0 text-emerald-700" />
+                    ) : isCurrent && isFailureState ? (
+                      <XCircle size={14} className="shrink-0 text-rose-600" />
+                    ) : isCurrent ? (
+                      <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-primary" />
+                    ) : (
+                      <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-outline" />
+                    )}
+                    <span className="truncate">
+                      {isFailureState ? issueStatusLabels.FAILED : step.label}
+                    </span>
+                  </li>
                 )
               })}
-            </div>
+            </ol>
           </div>
 
           <LoadError message={loadError} onRetry={() => void load()} />
@@ -857,7 +844,7 @@ function IssueDetail() {
             </div>
           )}
           {actionError && (
-            <div className="mb-md flex items-center gap-xs rounded-md border border-rose-500/30 bg-rose-500/10 p-sm text-body-md text-rose-800 dark:text-rose-300">
+            <div className="mb-md flex items-center gap-xs rounded-md border border-rose-600/30 bg-rose-500/10 p-sm text-body-md text-rose-900">
               <AlertCircle size={16} className="shrink-0" />
               <span>{actionError}</span>
             </div>
@@ -867,52 +854,51 @@ function IssueDetail() {
           <div className="grid grid-cols-1 gap-md lg:grid-cols-3">
             {/* Primary Workbench Column (Left 2 cols) */}
             <div className="flex flex-col gap-md lg:col-span-2">
-              {/* QA Verification Bench / Action Surface */}
+              {/* Primary Action Surface */}
               {issue.status === 'FOR_TESTING' && (
-                <div className="rounded-lg border-2 border-primary/50 bg-surface-container-lowest p-md">
-                  <div className="mb-sm flex items-center justify-between border-b border-outline-variant pb-xs">
+                <div className="rounded-lg border border-primary/35 bg-surface-container-lowest p-md">
+                  <div className="mb-sm flex flex-wrap items-center justify-between gap-xs border-b border-outline-variant pb-xs">
                     <div className="flex items-center gap-xs">
-                      <FlaskConical size={18} className="text-primary" />
-                      <h3 className="text-body-md font-bold uppercase tracking-wider text-primary">
-                        QA Verification Bench
-                      </h3>
+                      <FlaskConical size={16} className="text-primary shrink-0" />
+                      <h2 className="text-body-md font-semibold text-on-surface">
+                        QA Verification
+                      </h2>
                     </div>
-                    <span className="rounded bg-amber-500/10 border border-amber-500/30 px-xs py-0.5 font-mono text-code-xs font-semibold text-amber-700 dark:text-amber-400">
-                      AWAITING QA VERIFICATION
+                    <span className="rounded-full border border-amber-600/30 bg-amber-500/10 px-sm py-0.5 text-label-md font-semibold text-amber-800">
+                      Awaiting QA
                     </span>
                   </div>
 
                   {canQa ? (
                     <div className="space-y-sm">
                       <p className="text-body-md text-on-surface-variant">
-                        Execute the reproduction steps against the deployed build. Record verification findings, attachments, and outcome.
+                        Verify the reproduction steps against the latest build, then record your notes, evidence, and outcome.
                       </p>
 
                       <div>
                         <label className="mb-xs block text-label-md font-semibold text-on-surface">
-                          Verification Notes & Observations
+                          Verification notes
                         </label>
                         <textarea
                           value={verification}
                           onChange={(e) => setVerification(e.target.value)}
                           rows={3}
-                          placeholder="e.g. Build v1.2.4 verified. Fix confirmed in Chrome 124. Steps 1-3 no longer trigger runtime exception."
+                          placeholder="e.g. Verified on latest build in Chrome. Reproduction steps no longer trigger the error."
                           className="w-full rounded-md border border-outline-variant bg-surface-container-low p-sm font-sans text-body-md text-on-surface outline-none focus:border-primary focus:bg-surface-container-lowest transition-colors"
                         />
                       </div>
 
-                      {/* Evidence Attachment Bench */}
                       <div>
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-xs">
                           <button
                             type="button"
                             onClick={() => verificationFileInputRef.current?.click()}
-                            className="inline-flex items-center gap-xs rounded-md border border-outline-variant bg-surface-container-low px-sm py-xs text-label-md font-semibold text-on-surface hover:bg-surface-container transition-colors"
+                            className="inline-flex h-9 items-center gap-xs whitespace-nowrap rounded-md border border-outline-variant bg-surface-container-low px-sm text-label-md font-semibold text-on-surface hover:bg-surface-container transition-colors"
                           >
-                            <Paperclip size={14} className="text-outline" />
-                            <span>Attach Run Evidence (Screenshots / Logs)</span>
+                            <Paperclip size={14} className="text-on-surface-variant" />
+                            <span>Attach evidence</span>
                           </button>
-                          <span className="font-mono text-code-xs text-outline">Max 50MB</span>
+                          <span className="text-label-md text-on-surface-variant">Screenshots or logs · Max 50 MB</span>
                         </div>
                         <input
                           ref={verificationFileInputRef}
@@ -931,15 +917,15 @@ function IssueDetail() {
                             {verificationFiles.map((file, i) => (
                               <div
                                 key={`${file.name}-${i}`}
-                                className="flex items-center gap-xs rounded border border-outline-variant bg-surface-container-low px-xs py-0.5 text-code-xs font-mono text-on-surface"
+                                className="flex items-center gap-xs rounded border border-outline-variant bg-surface-container-low px-xs py-0.5 font-mono text-code-xs text-on-surface"
                               >
-                                <FileText size={12} className="text-outline shrink-0" />
+                                <FileText size={12} className="text-on-surface-variant shrink-0" />
                                 <span className="max-w-[160px] truncate">{file.name}</span>
-                                <span className="text-outline">({formatBytes(file.size)})</span>
+                                <span className="text-on-surface-variant">({formatBytes(file.size)})</span>
                                 <button
                                   type="button"
                                   onClick={() => removeVerificationFile(i)}
-                                  className="text-outline hover:text-error"
+                                  className="text-on-surface-variant hover:text-error"
                                   title="Remove"
                                 >
                                   <X size={12} />
@@ -950,13 +936,12 @@ function IssueDetail() {
                         )}
                       </div>
 
-                      {/* Decisive Pass / Fail Workbench Controls */}
                       <div className="pt-xs flex flex-col sm:flex-row gap-sm">
                         <button
                           type="button"
                           disabled={verifying}
                           onClick={() => handleQaVerify('PASSED')}
-                          className="flex flex-1 items-center justify-center gap-xs rounded-md bg-emerald-600 px-md py-sm text-label-md font-bold uppercase tracking-wider text-white hover:bg-emerald-700 transition-colors disabled:opacity-50"
+                          className="flex h-9 flex-1 items-center justify-center gap-xs whitespace-nowrap rounded-md bg-emerald-600 px-md text-body-md font-semibold text-white hover:bg-emerald-700 transition-colors disabled:opacity-50"
                         >
                           <CircleCheck size={16} />
                           <span>{verifying ? 'Recording…' : 'Pass Verification'}</span>
@@ -965,7 +950,7 @@ function IssueDetail() {
                           type="button"
                           disabled={verifying}
                           onClick={() => handleQaVerify('FAILED')}
-                          className="flex flex-1 items-center justify-center gap-xs rounded-md bg-error px-md py-sm text-label-md font-bold uppercase tracking-wider text-on-error hover:bg-rose-700 transition-colors disabled:opacity-50"
+                          className="flex h-9 flex-1 items-center justify-center gap-xs whitespace-nowrap rounded-md bg-error px-md text-body-md font-semibold text-on-error hover:bg-rose-700 transition-colors disabled:opacity-50"
                         >
                           <XCircle size={16} />
                           <span>{verifying ? 'Recording…' : 'Fail Verification'}</span>
@@ -974,49 +959,48 @@ function IssueDetail() {
                     </div>
                   ) : (
                     <div className="flex items-center gap-sm text-body-md text-on-surface-variant">
-                      <Clock size={18} className="text-amber-600 shrink-0" />
+                      <Clock size={16} className="text-amber-700 shrink-0" />
                       <span>
-                        This ticket is submitted for QA verification. Only the reporter who filed this issue can verify and record pass/fail results.
+                        Submitted for QA verification. Only the reporter who filed this issue can record pass or fail results.
                       </span>
                     </div>
                   )}
                 </div>
               )}
 
-              {/* QA FAILED Alert Banner */}
               {issue.status === 'FAILED' && (
-                <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-md">
-                  <div className="mb-xs flex items-center justify-between">
-                    <div className="flex items-center gap-xs text-rose-800 dark:text-rose-300">
-                      <XCircle size={18} />
-                      <h3 className="text-body-md font-bold uppercase tracking-wider">
+                <div className="rounded-lg border border-rose-600/30 bg-rose-500/5 p-md">
+                  <div className="mb-xs flex flex-wrap items-center justify-between gap-xs">
+                    <div className="flex items-center gap-xs text-rose-900">
+                      <XCircle size={16} className="text-rose-700 shrink-0" />
+                      <h2 className="text-body-md font-semibold">
                         QA Verification Failed
-                      </h3>
+                      </h2>
                     </div>
                     {latestFailure && (
-                      <span className="font-mono text-code-xs text-rose-700 dark:text-rose-400">
+                      <span className="font-mono text-code-xs text-rose-800">
                         {new Date(latestFailure.verified_at).toLocaleString()}
                       </span>
                     )}
                   </div>
 
                   {latestFailure?.failure_reason ? (
-                    <div className="mt-xs rounded border border-rose-500/30 bg-surface-container-lowest p-sm text-body-md text-on-surface">
-                      <p className="font-mono text-code-xs font-bold text-rose-700 dark:text-rose-400 mb-xs">
-                        FAILURE ANALYSIS / TEST LOG:
+                    <div className="mt-xs rounded-md border border-rose-600/25 bg-surface-container-lowest p-sm text-body-md text-on-surface">
+                      <p className="mb-xs text-label-md font-semibold text-rose-800">
+                        Failure notes
                       </p>
                       <p className="whitespace-pre-line">{latestFailure.failure_reason}</p>
                     </div>
                   ) : (
-                    <p className="text-body-md text-rose-800 dark:text-rose-300">
-                      QA flagged this fix as failed. Review attached evidence and resume development.
+                    <p className="text-body-md text-rose-900">
+                      QA marked this fix as failed. Review the evidence below and resume development.
                     </p>
                   )}
 
                   {latestFailureAttachments.length > 0 && (
                     <div className="mt-sm">
-                      <p className="mb-xs font-mono text-code-xs font-semibold text-rose-800 dark:text-rose-300">
-                        ATTACHED FAILURE EVIDENCE ({latestFailureAttachments.length}):
+                      <p className="mb-xs text-label-md font-semibold text-rose-900">
+                        Attached failure evidence ({latestFailureAttachments.length})
                       </p>
                       <div className="flex flex-wrap gap-xs">
                         {latestFailureAttachments.map((a) =>
@@ -1031,7 +1015,7 @@ function IssueDetail() {
                                   size: formatBytes(a.file_size_bytes),
                                 })
                               }
-                              className="group relative block overflow-hidden rounded border border-rose-500/30 bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer text-left"
+                              className="group relative block overflow-hidden rounded border border-rose-600/30 bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer text-left"
                               title="Click to preview image"
                             >
                               <img
@@ -1046,9 +1030,9 @@ function IssueDetail() {
                               href={a.url}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-xs rounded border border-rose-500/30 bg-surface-container-lowest px-sm py-xs font-mono text-code-xs text-on-surface hover:underline"
+                              className="inline-flex items-center gap-xs rounded border border-rose-600/30 bg-surface-container-lowest px-sm py-xs font-mono text-code-xs text-on-surface hover:underline"
                             >
-                              <FileText size={14} className="text-rose-600" />
+                              <FileText size={14} className="text-rose-700" />
                               <span className="truncate max-w-[140px]">{a.file_name}</span>
                             </a>
                           ),
@@ -1058,12 +1042,12 @@ function IssueDetail() {
                   )}
 
                   {canDev && (
-                    <div className="mt-sm pt-xs border-t border-rose-500/20 flex justify-end">
+                    <div className="mt-sm border-t border-rose-600/20 pt-sm flex justify-end">
                       <button
                         type="button"
                         disabled={transitioning}
                         onClick={() => updateStatus('IN_PROGRESS')}
-                        className="inline-flex items-center gap-xs rounded-md bg-primary px-md py-xs text-label-md font-semibold text-on-primary hover:bg-primary-container transition-colors disabled:opacity-50"
+                        className="inline-flex h-9 shrink-0 items-center gap-xs whitespace-nowrap rounded-md bg-primary px-md text-body-md font-semibold text-on-primary hover:bg-primary-container transition-colors disabled:opacity-50"
                       >
                         <RotateCcw size={14} />
                         <span>Resume Development</span>
@@ -1073,18 +1057,17 @@ function IssueDetail() {
                 </div>
               )}
 
-              {/* QA PASSED Banner */}
               {issue.status === 'PASSED' && (
-                <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-sm">
-                  <div>
-                    <div className="flex items-center gap-xs text-emerald-800 dark:text-emerald-300">
-                      <CircleCheck size={18} />
-                      <h3 className="text-body-md font-bold uppercase tracking-wider">
+                <div className="rounded-lg border border-emerald-600/30 bg-emerald-500/10 p-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-sm">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-xs text-emerald-900">
+                      <CircleCheck size={16} className="text-emerald-700 shrink-0" />
+                      <h2 className="text-body-md font-semibold">
                         QA Verification Passed
-                      </h3>
+                      </h2>
                     </div>
-                    <p className="mt-xs text-body-md text-emerald-900 dark:text-emerald-200">
-                      All test criteria verified successfully. Ready for final closure by the reporter or the project owner.
+                    <p className="mt-xs text-body-md text-emerald-900">
+                      All verification checks passed. Ready for final closure by the reporter or project owner.
                     </p>
                   </div>
                   {(isOwner || isReporter) && (
@@ -1092,7 +1075,7 @@ function IssueDetail() {
                       type="button"
                       disabled={transitioning}
                       onClick={() => updateStatus('DONE')}
-                      className="inline-flex shrink-0 items-center justify-center gap-xs rounded-md bg-emerald-700 px-md py-xs text-label-md font-bold uppercase tracking-wider text-white hover:bg-emerald-800 transition-colors disabled:opacity-50"
+                      className="inline-flex h-9 shrink-0 items-center justify-center gap-xs whitespace-nowrap rounded-md bg-emerald-700 px-md text-body-md font-semibold text-white hover:bg-emerald-800 transition-colors disabled:opacity-50"
                     >
                       <Check size={16} />
                       <span>Close Ticket</span>
@@ -1101,19 +1084,18 @@ function IssueDetail() {
                 </div>
               )}
 
-              {/* Developer Start Progress Banner */}
               {issue.status === 'OPEN' && (
                 <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-sm">
-                  <div>
-                    <p className="text-body-md font-medium text-on-surface">
-                      Status: <span className="font-mono font-semibold">{issueStatusLabels.OPEN}</span>
-                    </p>
-                    <p className="text-body-md text-on-surface-variant">
+                  <div className="min-w-0">
+                    <h2 className="text-body-md font-semibold text-on-surface">
+                      {isAssignee ? 'Assigned to you' : 'Ready to start'}
+                    </h2>
+                    <p className="mt-0.5 text-body-md text-on-surface-variant">
                       {isAssignee
-                        ? 'This defect is assigned to you. Move to development once active work commences.'
+                        ? 'Move this issue to In Progress once you start working on the fix.'
                         : assigneeMember
-                          ? `Assigned to ${assigneeMember.full_name ?? 'developer'}. Waiting for work to start.`
-                          : 'Unassigned defect. Assign an operator to begin resolution.'}
+                          ? `Assigned to ${assigneeMember.full_name ?? 'developer'}. Waiting for development to start.`
+                          : 'No assignee yet. Assign a developer to start working on this issue.'}
                     </p>
                   </div>
                   {canDev && (
@@ -1121,7 +1103,7 @@ function IssueDetail() {
                       type="button"
                       disabled={transitioning}
                       onClick={() => updateStatus('IN_PROGRESS')}
-                      className="inline-flex shrink-0 items-center justify-center gap-xs rounded-md bg-primary px-md py-xs text-label-md font-semibold text-on-primary hover:bg-primary-container transition-colors disabled:opacity-50"
+                      className="inline-flex h-9 shrink-0 items-center justify-center gap-xs whitespace-nowrap rounded-md bg-primary px-md text-body-md font-semibold text-on-primary hover:bg-primary-container transition-colors disabled:opacity-50"
                     >
                       <Code2 size={16} />
                       <span>Start Development</span>
@@ -1130,17 +1112,16 @@ function IssueDetail() {
                 </div>
               )}
 
-              {/* In Progress Submit for QA Banner */}
               {issue.status === 'IN_PROGRESS' && (
-                <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-sm">
-                  <div>
-                    <p className="text-body-md font-medium text-on-surface">
-                      Status: <span className="font-mono font-semibold text-primary">{issueStatusLabels.IN_PROGRESS}</span>
-                    </p>
-                    <p className="text-body-md text-on-surface-variant">
+                <div className="rounded-lg border border-sky-600/30 bg-sky-500/5 p-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-sm">
+                  <div className="min-w-0">
+                    <h2 className="text-body-md font-semibold text-sky-900">
+                      Development in progress
+                    </h2>
+                    <p className="mt-0.5 text-body-md text-on-surface-variant">
                       {isAssignee
-                        ? 'Active development in progress. Once code is deployed to the test target, submit for QA.'
-                        : `Work in progress by ${assigneeMember?.full_name ?? 'the assigned developer'}.`}
+                        ? 'Once your fix is ready to verify, submit this ticket for QA testing.'
+                        : `Currently being worked on by ${assigneeMember?.full_name ?? 'the assigned developer'}.`}
                     </p>
                   </div>
                   {canDev && (
@@ -1148,7 +1129,7 @@ function IssueDetail() {
                       type="button"
                       disabled={transitioning}
                       onClick={() => updateStatus('FOR_TESTING')}
-                      className="inline-flex shrink-0 items-center justify-center gap-xs rounded-md bg-primary px-md py-xs text-label-md font-semibold text-on-primary hover:bg-primary-container transition-colors disabled:opacity-50"
+                      className="inline-flex h-9 shrink-0 items-center justify-center gap-xs whitespace-nowrap rounded-md bg-primary px-md text-body-md font-semibold text-on-primary hover:bg-primary-container transition-colors disabled:opacity-50"
                     >
                       <FlaskConical size={16} />
                       <span>Submit for Testing</span>
@@ -1157,161 +1138,152 @@ function IssueDetail() {
                 </div>
               )}
 
-              {/* Closed State Banner */}
               {issue.status === 'DONE' && (
-                <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md flex items-center gap-sm">
-                  <CircleCheck size={20} className="text-emerald-600 shrink-0" />
+                <div className="rounded-lg border border-emerald-600/30 bg-emerald-500/10 p-md flex items-center gap-sm">
+                  <CircleCheck size={18} className="text-emerald-700 shrink-0" />
                   <div>
-                    <p className="text-body-md font-semibold text-on-surface">Defect Closed and Resolved</p>
-                    <p className="font-mono text-code-xs text-on-surface-variant">
-                      All verification stages satisfied. Defect resolved.
+                    <h2 className="text-body-md font-semibold text-emerald-900">Completed and closed</h2>
+                    <p className="text-body-md text-emerald-800">
+                      All verification stages passed and this ticket is closed.
                     </p>
                   </div>
                 </div>
               )}
 
-              {/* Defect Description Panel */}
-              <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
-                <div className="mb-xs flex items-center justify-between border-b border-outline-variant pb-xs">
-                  <h2 className="text-body-md font-bold uppercase tracking-wider text-on-surface">
-                    Defect Description
+              {/* Unified Specification Card */}
+              <div className="overflow-hidden rounded-lg border border-outline-variant bg-surface-container-lowest divide-y divide-outline-variant">
+                <section className="p-md">
+                  <h2 className="mb-xs text-label-md font-semibold text-on-surface-variant">
+                    Description
                   </h2>
-                  <span className="font-mono text-code-xs text-outline">PRIMARY SPEC</span>
-                </div>
-                <div className="pt-xs text-body-md leading-relaxed text-on-surface whitespace-pre-line">
-                  {issue.description || (
-                    <span className="text-on-surface-variant italic">No description provided.</span>
-                  )}
-                </div>
-              </div>
-
-              {/* Steps to Reproduce */}
-              <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
-                <div className="mb-xs flex items-center justify-between border-b border-outline-variant pb-xs">
-                  <h2 className="text-body-md font-bold uppercase tracking-wider text-on-surface">
-                    Steps to Reproduce
-                  </h2>
-                  <span className="font-mono text-code-xs text-outline">EXECUTION STEPS</span>
-                </div>
-                {issue.steps_to_reproduce ? (
-                  <div className="mt-xs rounded-md border border-outline-variant bg-surface-container-low p-sm font-mono text-code-sm leading-relaxed text-on-surface whitespace-pre-line">
-                    {issue.steps_to_reproduce}
+                  <div className="text-body-md leading-relaxed text-on-surface whitespace-pre-line">
+                    {issue.description || (
+                      <span className="text-on-surface-variant italic">No description provided.</span>
+                    )}
                   </div>
-                ) : (
-                  <p className="pt-xs text-body-md text-on-surface-variant italic">
-                    No discrete reproduction sequence recorded.
-                  </p>
+                </section>
+
+                <section className="p-md">
+                  <h2 className="mb-xs text-label-md font-semibold text-on-surface-variant">
+                    Steps to reproduce
+                  </h2>
+                  {issue.steps_to_reproduce ? (
+                    <div className="rounded-md border border-outline-variant bg-surface-container-low p-sm text-body-md leading-relaxed text-on-surface whitespace-pre-line">
+                      {issue.steps_to_reproduce}
+                    </div>
+                  ) : (
+                    <p className="text-body-md text-on-surface-variant italic">
+                      No reproduction steps provided.
+                    </p>
+                  )}
+                </section>
+
+                <div className="grid grid-cols-1 divide-y divide-outline-variant sm:grid-cols-2 sm:divide-y-0 sm:divide-x">
+                  <section className="p-md">
+                    <div className="mb-xs flex items-center gap-xs">
+                      <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-600" />
+                      <h2 className="text-label-md font-semibold text-emerald-800">
+                        Expected outcome
+                      </h2>
+                    </div>
+                    <div className="text-body-md leading-relaxed text-on-surface whitespace-pre-line">
+                      {issue.expected_result || (
+                        <span className="text-on-surface-variant italic">Not documented</span>
+                      )}
+                    </div>
+                  </section>
+
+                  <section className="p-md">
+                    <div className="mb-xs flex items-center gap-xs">
+                      <span aria-hidden="true" className="h-2 w-2 rounded-full bg-rose-600" />
+                      <h2 className="text-label-md font-semibold text-rose-800">
+                        Actual failure
+                      </h2>
+                    </div>
+                    <div className="text-body-md leading-relaxed text-on-surface whitespace-pre-line">
+                      {issue.actual_result || (
+                        <span className="text-on-surface-variant italic">Not documented</span>
+                      )}
+                    </div>
+                  </section>
+                </div>
+
+                {(issue.environment_device ||
+                  issue.environment_browser ||
+                  issue.environment_app_version) && (
+                  <section className="p-md">
+                    <h2 className="mb-sm text-label-md font-semibold text-on-surface-variant">
+                      Environment
+                    </h2>
+                    <div className="grid grid-cols-1 gap-xs sm:grid-cols-3">
+                      <div className="rounded-md border border-outline-variant bg-surface-container-low p-sm">
+                        <span className="block text-label-md text-on-surface-variant">
+                          Device / OS
+                        </span>
+                        <span className="mt-0.5 block font-mono text-code-sm font-medium text-on-surface">
+                          {issue.environment_device || '—'}
+                        </span>
+                      </div>
+                      <div className="rounded-md border border-outline-variant bg-surface-container-low p-sm">
+                        <span className="block text-label-md text-on-surface-variant">
+                          Browser
+                        </span>
+                        <span className="mt-0.5 block font-mono text-code-sm font-medium text-on-surface">
+                          {issue.environment_browser || '—'}
+                        </span>
+                      </div>
+                      <div className="rounded-md border border-outline-variant bg-surface-container-low p-sm">
+                        <span className="block text-label-md text-on-surface-variant">
+                          App version
+                        </span>
+                        <span className="mt-0.5 block font-mono text-code-sm font-medium text-on-surface">
+                          {issue.environment_app_version || '—'}
+                        </span>
+                      </div>
+                    </div>
+                  </section>
                 )}
               </div>
 
-              {/* Expected vs. Actual Outcomes Matrix */}
-              <div className="grid grid-cols-1 gap-sm sm:grid-cols-2">
-                <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
-                  <div className="mb-xs flex items-center justify-between border-b border-outline-variant pb-xs">
-                    <span className="text-label-md font-bold uppercase tracking-wider text-on-surface">
-                      Expected Outcome
-                    </span>
-                    <span className="rounded bg-emerald-500/10 px-1 py-0.2 font-mono text-code-xs text-emerald-700 dark:text-emerald-400">
-                      TARGET
-                    </span>
-                  </div>
-                  <div className="pt-xs text-body-md text-on-surface">
-                    {issue.expected_result || (
-                      <span className="text-on-surface-variant italic">Not documented</span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
-                  <div className="mb-xs flex items-center justify-between border-b border-outline-variant pb-xs">
-                    <span className="text-label-md font-bold uppercase tracking-wider text-on-surface">
-                      Actual Observed Failure
-                    </span>
-                    <span className="rounded bg-rose-500/10 px-1 py-0.2 font-mono text-code-xs text-rose-700 dark:text-rose-400">
-                      ANOMALY
-                    </span>
-                  </div>
-                  <div className="pt-xs text-body-md text-on-surface">
-                    {issue.actual_result || (
-                      <span className="text-on-surface-variant italic">Not documented</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Environment Manifest Inspector */}
-              {(issue.environment_device ||
-                issue.environment_browser ||
-                issue.environment_app_version) && (
-                <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
-                  <div className="mb-xs flex items-center justify-between border-b border-outline-variant pb-xs">
-                    <h2 className="text-body-md font-bold uppercase tracking-wider text-on-surface">
-                      Environment Manifest
-                    </h2>
-                    <span className="font-mono text-code-xs text-outline">TARGET RUNTIME</span>
-                  </div>
-                  <div className="pt-xs grid grid-cols-1 gap-xs sm:grid-cols-3">
-                    <div className="rounded border border-outline-variant bg-surface-container-low p-sm">
-                      <span className="block font-mono text-code-xs uppercase text-on-surface-variant">
-                        Device / OS
-                      </span>
-                      <span className="font-mono text-code-sm font-semibold text-on-surface">
-                        {issue.environment_device || '—'}
-                      </span>
-                    </div>
-                    <div className="rounded border border-outline-variant bg-surface-container-low p-sm">
-                      <span className="block font-mono text-code-xs uppercase text-on-surface-variant">
-                        Browser Engine
-                      </span>
-                      <span className="font-mono text-code-sm font-semibold text-on-surface">
-                        {issue.environment_browser || '—'}
-                      </span>
-                    </div>
-                    <div className="rounded border border-outline-variant bg-surface-container-low p-sm">
-                      <span className="block font-mono text-code-xs uppercase text-on-surface-variant">
-                        Build / Version
-                      </span>
-                      <span className="font-mono text-code-sm font-semibold text-on-surface">
-                        {issue.environment_app_version || '—'}
-                      </span>
-                    </div>
-                  </div>
+              {/* Deadlines (only shown prominently when scheduled) & Collapsible History */}
+              {(deadlineMode(issue) !== 'none' || deadlineHistory.length > 0) && (
+                <div className="-mb-md">
+                  {deadlineMode(issue) !== 'none' && <DeadlineSummary issue={issue} />}
+                  <DeadlineHistoryPanel entries={deadlineHistory} members={members} />
                 </div>
               )}
 
-              {/* Attachments Bench */}
+              {/* Attachments */}
               <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
-                <div className="mb-xs flex items-center justify-between border-b border-outline-variant pb-xs">
+                <div className="mb-sm flex items-center justify-between border-b border-outline-variant pb-xs">
                   <div className="flex items-center gap-xs">
-                    <Paperclip size={16} className="text-outline" />
-                    <h2 className="text-body-md font-bold uppercase tracking-wider text-on-surface">
-                      Evidence & Artifacts
+                    <Paperclip size={15} className="text-on-surface-variant shrink-0" />
+                    <h2 className="text-body-md font-semibold text-on-surface">
+                      Evidence & attachments
                     </h2>
-                  </div>
-                  <div className="flex items-center gap-sm">
-                    <span className="font-mono text-code-xs text-outline">
-                      {attachments.length} {attachments.length === 1 ? 'FILE' : 'FILES'}
+                    <span className="rounded-full bg-surface-container px-xs py-0.5 font-mono text-code-xs text-on-surface-variant">
+                      {attachments.length}
                     </span>
-                    {canManageIssue && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={uploadingAttachment}
-                          onClick={() => attachmentInputRef.current?.click()}
-                          className="inline-flex items-center gap-xs rounded border border-outline-variant bg-surface-container-low px-xs py-0.5 font-mono text-code-xs font-semibold text-on-surface hover:bg-surface-container transition-colors disabled:opacity-50"
-                        >
-                          <UploadCloud size={12} />
-                          <span>{uploadingAttachment ? 'UPLOADING…' : 'UPLOAD'}</span>
-                        </button>
-                        <input
-                          ref={attachmentInputRef}
-                          type="file"
-                          className="hidden"
-                          onChange={handleUploadAttachment}
-                        />
-                      </>
-                    )}
                   </div>
+                  {canManageIssue && (
+                    <div className="flex items-center gap-xs">
+                      <button
+                        type="button"
+                        disabled={uploadingAttachment}
+                        onClick={() => attachmentInputRef.current?.click()}
+                        className="inline-flex h-8 shrink-0 items-center gap-xs whitespace-nowrap rounded-md border border-outline-variant bg-surface-container-low px-sm text-label-md font-semibold text-on-surface hover:bg-surface-container transition-colors disabled:opacity-50"
+                      >
+                        <UploadCloud size={13} />
+                        <span>{uploadingAttachment ? 'Uploading…' : 'Upload'}</span>
+                      </button>
+                      <input
+                        ref={attachmentInputRef}
+                        type="file"
+                        className="hidden"
+                        onChange={handleUploadAttachment}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {attachmentError && (
@@ -1319,11 +1291,11 @@ function IssueDetail() {
                 )}
 
                 {attachments.length === 0 ? (
-                  <p className="pt-xs text-body-md text-on-surface-variant italic">
-                    No attachments uploaded for this ticket.
+                  <p className="text-body-md text-on-surface-variant italic">
+                    No attachments uploaded yet.
                   </p>
                 ) : (
-                  <div className="pt-xs grid grid-cols-1 gap-xs sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-xs sm:grid-cols-2">
                     {attachments.map((a) => (
                       <div
                         key={a.id}
@@ -1382,8 +1354,8 @@ function IssueDetail() {
                                 {a.file_name}
                               </a>
                             )}
-                            <p className="font-mono text-code-xs text-outline">
-                              {formatBytes(a.file_size_bytes)} {a.uploader?.full_name ? `· ${a.uploader.full_name}` : ''}
+                            <p className="text-label-md text-on-surface-variant">
+                              {formatBytes(a.file_size_bytes)}{a.uploader?.full_name ? ` · ${a.uploader.full_name}` : ''}
                             </p>
                           </div>
                         </div>
@@ -1392,7 +1364,7 @@ function IssueDetail() {
                           <button
                             type="button"
                             onClick={() => promptDeleteAttachment(a.id, a.file_name)}
-                            className="p-xs text-outline hover:text-error transition-colors"
+                            className="p-xs text-on-surface-variant hover:text-error transition-colors"
                             title="Delete file"
                           >
                             <Trash2 size={14} />
@@ -1404,28 +1376,28 @@ function IssueDetail() {
                 )}
               </div>
 
-              {/* Activity & Comments Timeline */}
+              {/* Activity & Comments */}
               <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
-                <div className="mb-md flex items-center justify-between border-b border-outline-variant pb-xs">
+                <div className="mb-md flex flex-wrap items-center justify-between gap-xs border-b border-outline-variant pb-xs">
                   <div className="flex items-center gap-xs">
-                    <MessageSquare size={16} className="text-outline" />
-                    <h2 className="text-body-md font-bold uppercase tracking-wider text-on-surface">
-                      Activity & Discussion Timeline
+                    <MessageSquare size={15} className="text-on-surface-variant shrink-0" />
+                    <h2 className="text-body-md font-semibold text-on-surface">
+                      Activity & comments
                     </h2>
                   </div>
-                  <span className="font-mono text-code-xs text-outline">
-                    {comments.length} NOTES · {activity.length} AUDIT EVENTS
+                  <span className="text-label-md text-on-surface-variant">
+                    {comments.length} {comments.length === 1 ? 'comment' : 'comments'} · {activity.length} {activity.length === 1 ? 'event' : 'events'}
                   </span>
                 </div>
 
                 {/* Comment Entry Form */}
                 {isDone ? (
-                  <p className="mb-md text-body-md text-on-surface-variant font-mono text-code-xs">
-                    [TICKET CLOSED] Comments and discussions are locked.
+                  <p className="mb-md text-body-md text-on-surface-variant">
+                    This ticket is closed. Comments are locked.
                   </p>
                 ) : !canInteract ? (
                   <p className="mb-md text-body-md text-on-surface-variant">
-                    Only ticket collaborators (assignee, reporter, or QA verifier) may add comments.
+                    Only the assignee, reporter, or project owner can add comments.
                   </p>
                 ) : (
                   <form onSubmit={handlePostComment} className="mb-md">
@@ -1441,16 +1413,16 @@ function IssueDetail() {
                           value={comment}
                           onChange={(e) => setComment(e.target.value)}
                           rows={2}
-                          placeholder="Add engineering notes, test updates, or repro questions…"
+                          placeholder="Add notes, test updates, or questions…"
                           className="w-full rounded-md border border-outline-variant bg-surface-container-low p-sm text-body-md text-on-surface outline-none focus:border-primary focus:bg-surface-container-lowest transition-colors"
                         />
                         <div className="mt-xs flex justify-end">
                           <button
                             type="submit"
                             disabled={postingComment || !comment.trim()}
-                            className="inline-flex items-center gap-xs rounded-md bg-primary px-md py-xs text-label-md font-semibold text-on-primary hover:bg-primary-container transition-colors disabled:opacity-50"
+                            className="inline-flex h-9 items-center gap-xs whitespace-nowrap rounded-md bg-primary px-md text-body-md font-semibold text-on-primary hover:bg-primary-container transition-colors disabled:opacity-50"
                           >
-                            <span>{postingComment ? 'Posting…' : 'Post Note'}</span>
+                            <span>{postingComment ? 'Posting…' : 'Post Comment'}</span>
                           </button>
                         </div>
                       </div>
@@ -1471,7 +1443,7 @@ function IssueDetail() {
                           key={entry.data.id}
                           className="rounded-md border border-outline-variant bg-surface-container-low p-sm"
                         >
-                          <div className="mb-xs flex items-center justify-between">
+                          <div className="mb-xs flex flex-wrap items-center justify-between gap-xs">
                             <div className="flex items-center gap-xs">
                               <Avatar
                                 name={entry.data.author?.full_name}
@@ -1482,7 +1454,7 @@ function IssueDetail() {
                                 {entry.data.author?.full_name ?? 'Unknown'}
                               </span>
                             </div>
-                            <span className="font-mono text-code-xs text-outline">
+                            <span className="font-mono text-code-xs text-on-surface-variant">
                               {new Date(entry.data.created_at).toLocaleString()}
                             </span>
                           </div>
@@ -1493,18 +1465,18 @@ function IssueDetail() {
                       ) : (
                         <div
                           key={entry.data.id}
-                          className="flex items-center justify-between rounded border border-outline-variant/60 bg-surface-container-lowest px-sm py-xs text-code-xs font-mono text-on-surface-variant"
+                          className="flex items-center justify-between gap-sm rounded-md border border-outline-variant/70 bg-surface-container-lowest px-sm py-xs text-label-md text-on-surface-variant"
                         >
-                          <div className="flex items-center gap-xs">
-                            <Code2 size={13} className="text-outline shrink-0" />
-                            <span>
-                              <strong className="text-on-surface">
+                          <div className="flex min-w-0 items-center gap-xs">
+                            <Code2 size={13} className="text-on-surface-variant shrink-0" />
+                            <span className="break-words">
+                              <strong className="font-semibold text-on-surface">
                                 {entry.data.actor?.full_name ?? 'System'}
                               </strong>{' '}
                               {activityText[entry.data.action]?.(entry.data) ?? entry.data.action}
                             </span>
                           </div>
-                          <span className="text-outline shrink-0 ml-xs">
+                          <span className="font-mono text-code-xs text-on-surface-variant shrink-0">
                             {new Date(entry.data.created_at).toLocaleTimeString([], {
                               hour: '2-digit',
                               minute: '2-digit',
@@ -1523,152 +1495,105 @@ function IssueDetail() {
               </div>
             </div>
 
-            {/* Sidebar Meta Rail (Right 1 col) */}
-            <div className="flex flex-col gap-md">
-              {/* Ticket State Overview */}
+            {/* Unified Calm Details Rail (Right 1 col) */}
+            <aside className="flex flex-col gap-md">
               <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
-                <div className="mb-sm flex items-center justify-between border-b border-outline-variant pb-xs">
-                  <h2 className="text-body-md font-bold uppercase tracking-wider text-on-surface">
-                    Attributes
-                  </h2>
-                  <span className="font-mono text-code-xs text-outline">METRICS</span>
-                </div>
+                <h2 className="mb-sm border-b border-outline-variant pb-xs text-body-md font-semibold text-on-surface">
+                  Details
+                </h2>
 
-                <div className="space-y-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-code-xs uppercase text-on-surface-variant">
-                      Status
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded border px-xs py-0.5 text-label-md font-semibold ${StatusInfo.badgeClass}`}
-                    >
-                      <span className={`h-1.5 w-1.5 rounded-full ${StatusInfo.dotClass}`} />
-                      {StatusInfo.label}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-code-xs uppercase text-on-surface-variant">
-                      Priority
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded border px-xs py-0.5 text-label-md font-semibold ${PriorityInfo.badgeClass}`}
-                    >
-                      <PriorityIcon size={13} className={PriorityInfo.iconClass} />
-                      {PriorityInfo.label}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-code-xs uppercase text-on-surface-variant">
-                      Type
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded border border-rose-500/30 bg-rose-500/10 px-xs py-0.5 font-mono text-code-xs font-semibold text-rose-700 dark:text-rose-400">
-                      <Bug size={13} className="text-rose-600" />
-                      BUG DEFECT
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-code-xs uppercase text-on-surface-variant">
-                      Project
-                    </span>
-                    <span className="font-mono text-code-xs font-bold text-on-surface">
-                      {activeProject?.name ?? '—'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* People & Roles */}
-              <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
-                <div className="mb-sm flex items-center justify-between border-b border-outline-variant pb-xs">
-                  <h2 className="text-body-md font-bold uppercase tracking-wider text-on-surface">
-                    Personnel
-                  </h2>
-                  <span className="font-mono text-code-xs text-outline">ROLES</span>
-                </div>
-
-                <div className="space-y-sm">
+                <dl className="space-y-md text-body-md">
                   <div>
-                    <span className="block font-mono text-code-xs uppercase text-on-surface-variant mb-xs">
+                    <dt className="mb-xs text-label-md font-medium text-on-surface-variant">
                       Assignee
-                    </span>
-                    {assigneeMember ? (
-                      <div className="flex items-center gap-xs rounded border border-outline-variant bg-surface-container-low p-xs">
+                    </dt>
+                    <dd>
+                      {assigneeMember ? (
+                        <div className="flex items-center gap-xs rounded-md border border-outline-variant bg-surface-container-low p-xs">
+                          <Avatar
+                            name={assigneeMember.full_name}
+                            avatarUrl={assigneeMember.avatar_url}
+                            size={24}
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate text-body-md font-medium text-on-surface">
+                              {assigneeMember.full_name ?? 'Unnamed'}
+                            </p>
+                            <p className="text-label-md capitalize text-on-surface-variant">
+                              {assigneeMember.role.toLowerCase()}
+                            </p>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="rounded-md border border-dashed border-outline-variant p-xs text-body-md text-on-surface-variant italic">
+                          Unassigned
+                        </div>
+                      )}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt className="mb-xs text-label-md font-medium text-on-surface-variant">
+                      Reporter & QA verifier
+                    </dt>
+                    <dd>
+                      <div className="flex items-center gap-xs rounded-md border border-outline-variant bg-surface-container-low p-xs">
                         <Avatar
-                          name={assigneeMember.full_name}
-                          avatarUrl={assigneeMember.avatar_url}
+                          name={reporter?.full_name}
+                          avatarUrl={reporter?.avatar_url}
                           size={24}
                         />
                         <div className="min-w-0">
                           <p className="truncate text-body-md font-medium text-on-surface">
-                            {assigneeMember.full_name ?? 'Unnamed'}
+                            {reporter?.full_name ?? 'Unknown'}
                           </p>
-                          <p className="font-mono text-code-xs uppercase text-outline">
-                            {assigneeMember.role}
+                          <p className="text-label-md text-on-surface-variant">
+                            Verifies fixes
                           </p>
                         </div>
                       </div>
-                    ) : (
-                      <div className="rounded border border-dashed border-outline-variant p-xs text-center text-body-md text-on-surface-variant italic">
-                        Unassigned
-                      </div>
-                    )}
+                    </dd>
                   </div>
 
-                  <div>
-                    <span className="block font-mono text-code-xs uppercase text-on-surface-variant mb-xs">
-                      Reporter
-                    </span>
-                    <div className="flex items-center gap-xs rounded border border-outline-variant bg-surface-container-low p-xs">
-                      <Avatar
-                        name={reporter?.full_name}
-                        avatarUrl={reporter?.avatar_url}
-                        size={24}
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate text-body-md font-medium text-on-surface">
-                          {reporter?.full_name ?? 'Unknown'}
-                        </p>
-                        <p className="font-mono text-code-xs uppercase text-outline">
-                          Originator
-                        </p>
-                      </div>
+                  <div className="space-y-xs border-t border-outline-variant pt-sm">
+                    <div className="flex items-center justify-between gap-sm">
+                      <dt className="text-label-md text-on-surface-variant">Project</dt>
+                      <dd className="truncate text-body-md font-medium text-on-surface" title={activeProject?.name}>
+                        {activeProject?.name ?? '—'}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-sm">
+                      <dt className="text-label-md text-on-surface-variant">Deadline</dt>
+                      <dd className="text-body-md font-medium text-on-surface">
+                        {deadlineMode(issue) === 'none'
+                          ? 'None'
+                          : deadlineMode(issue) === 'stages'
+                            ? 'Stage deadlines'
+                            : 'Single deadline'}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-sm">
+                      <dt className="text-label-md text-on-surface-variant">Created</dt>
+                      <dd className="font-mono text-code-xs text-on-surface">
+                        {new Date(issue.created_at).toLocaleDateString()}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-sm">
+                      <dt className="text-label-md text-on-surface-variant">Updated</dt>
+                      <dd className="font-mono text-code-xs text-on-surface">
+                        {new Date(issue.updated_at).toLocaleDateString()}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-sm">
+                      <dt className="text-label-md text-on-surface-variant">Ticket key</dt>
+                      <dd className="font-mono text-code-xs font-semibold text-primary">
+                        {ticketAnchor}
+                      </dd>
                     </div>
                   </div>
-                </div>
+                </dl>
               </div>
-
-              {/* Timestamps */}
-              <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
-                <div className="mb-sm flex items-center justify-between border-b border-outline-variant pb-xs">
-                  <h2 className="text-body-md font-bold uppercase tracking-wider text-on-surface">
-                    Timestamps
-                  </h2>
-                  <span className="font-mono text-code-xs text-outline">DATES</span>
-                </div>
-
-                <div className="space-y-xs font-mono text-code-xs">
-                  <div className="flex justify-between text-on-surface-variant">
-                    <span>CREATED:</span>
-                    <span className="font-semibold text-on-surface">
-                      {new Date(issue.created_at).toLocaleDateString()}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-on-surface-variant">
-                    <span>UPDATED:</span>
-                    <span className="font-semibold text-on-surface">
-                      {new Date(issue.updated_at).toLocaleDateString()}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-on-surface-variant">
-                    <span>KEY:</span>
-                    <span className="font-semibold text-primary">{ticketAnchor}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+            </aside>
           </div>
         </main>
       </div>
@@ -1680,13 +1605,16 @@ function IssueDetail() {
             className="fixed inset-0"
             onClick={() => !savingEdit && setEditModalOpen(false)}
           />
-          <div className="relative z-10 flex max-h-[90vh] w-full max-w-[700px] flex-col rounded-lg border border-outline-variant bg-surface-container-lowest shadow-sm">
-            <div className="flex items-center justify-between border-b border-outline-variant px-md py-sm">
-              <div className="flex items-center gap-xs">
-                <Pencil size={16} className="text-primary" />
-                <h2 className="text-headline-md font-bold text-on-surface">
-                  Edit Issue {ticketAnchor}
+          <div className="relative z-10 flex max-h-[90vh] w-full max-w-[720px] flex-col overflow-hidden rounded-lg border border-outline-variant bg-surface-container-lowest shadow-sm">
+            <div className="flex items-center justify-between gap-sm border-b border-outline-variant px-md py-sm">
+              <div className="flex min-w-0 items-center gap-xs">
+                <Pencil size={15} className="shrink-0 text-primary" />
+                <h2 className="text-body-lg font-semibold text-on-surface">
+                  Edit issue
                 </h2>
+                <span className="rounded bg-primary-fixed px-xs py-0.5 font-mono text-code-xs font-semibold text-on-primary-fixed">
+                  {ticketAnchor}
+                </span>
               </div>
               <button
                 type="button"
@@ -1694,185 +1622,238 @@ function IssueDetail() {
                 onClick={() => setEditModalOpen(false)}
                 title="Close"
                 aria-label="Close edit issue dialog"
-                className="rounded p-xs text-outline hover:bg-surface-container hover:text-on-surface transition-colors"
+                className="rounded p-xs text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"
               >
                 <X size={16} />
               </button>
             </div>
 
             <form onSubmit={handleSaveEdit} className="flex flex-1 flex-col overflow-hidden">
-              <div className="flex-1 overflow-y-auto p-md space-y-md">
-                <DeadlineFields prefix="edit" value={editDeadlines} onChange={setEditDeadlines} timezone={editDeadlines.entry_timezone} disabled={savingEdit} />
-                {removedTargets.length > 0 && (
-                  <div role="alert" className="rounded-md border border-amber-600/40 bg-amber-500/10 p-sm text-body-md">
-                    <p className="font-semibold">Saving this deadline type removes these saved targets:</p>
-                    <ul className="my-sm list-inside list-disc">
-                      {removedTargets.map((key) => <li key={key}>{deadlineLabel(key, deadlineMode(issue))}: {formatSavedDeadline(issue, key, editDeadlines.entry_timezone)}</li>)}
-                    </ul>
-                    <label className="flex items-start gap-xs">
-                      <input type="checkbox" required disabled={savingEdit} checked={reviewedRemovalKey === removalReviewKey} onChange={(event) => setReviewedRemovalKey(event.target.checked ? removalReviewKey : null)} className="mt-1 accent-primary" />
-                      I understand these targets will be removed. Their previous values will remain in history.
-                    </label>
-                  </div>
-                )}
+              <div className="flex-1 overflow-y-auto p-md space-y-lg">
                 {editError && (
-                  <p className="rounded border border-rose-500/30 bg-rose-500/10 p-sm text-body-md text-rose-800 dark:text-rose-300">
-                    {editError}
-                  </p>
+                  <div role="alert" className="flex items-center gap-xs rounded-md border border-rose-600/30 bg-rose-500/10 p-sm text-body-md text-rose-900">
+                    <AlertCircle size={16} className="shrink-0" />
+                    <span>{editError}</span>
+                  </div>
                 )}
 
-                <div>
-                  <label className="mb-xs block text-label-md font-bold text-on-surface">
-                    Title <span className="text-error">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={editTitle}
-                    onChange={(e) => setEditTitle(e.target.value)}
-                    className="w-full rounded-md border border-outline-variant bg-surface-container-low px-md py-xs text-body-md text-on-surface outline-none focus:border-primary focus:bg-surface-container-lowest"
-                    placeholder="Issue title"
-                  />
-                </div>
+                {/* 1. Core Basics */}
+                <section className="space-y-sm">
+                  <h3 className="text-label-md font-semibold text-on-surface-variant">
+                    Basics
+                  </h3>
 
-                <div className="grid grid-cols-1 gap-md sm:grid-cols-2">
                   <div>
-                    <label className="mb-xs block text-label-md font-bold text-on-surface">
-                      Priority
+                    <label htmlFor="edit-title" className="mb-xs block text-label-md font-semibold text-on-surface">
+                      Title <span className="text-error">*</span>
                     </label>
-                    <select
-                      value={editPriority}
-                      onChange={(e) => setEditPriority(e.target.value as IssuePriority)}
-                      className="w-full rounded-md border border-outline-variant bg-surface-container-low px-md py-xs text-body-md font-semibold text-on-surface outline-none focus:border-primary focus:bg-surface-container-lowest"
-                    >
-                      {(Object.keys(priorityConfig) as IssuePriority[]).map((p) => (
-                        <option key={p} value={p}>
-                          {p}
-                        </option>
-                      ))}
-                    </select>
+                    <input
+                      id="edit-title"
+                      type="text"
+                      required
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      className="w-full rounded-md border border-outline-variant bg-surface-container-lowest px-sm py-xs text-body-md text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                      placeholder="Short, clear summary of the issue"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-sm sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="edit-priority" className="mb-xs block text-label-md font-semibold text-on-surface">
+                        Priority
+                      </label>
+                      <select
+                        id="edit-priority"
+                        value={editPriority}
+                        onChange={(e) => setEditPriority(e.target.value as IssuePriority)}
+                        className="w-full rounded-md border border-outline-variant bg-surface-container-lowest px-sm py-xs text-body-md font-medium text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                      >
+                        {(Object.keys(priorityConfig) as IssuePriority[]).map((p) => (
+                          <option key={p} value={p}>
+                            {priorityConfig[p].label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label htmlFor="edit-assignee" className="mb-xs block text-label-md font-semibold text-on-surface">
+                        Assignee
+                      </label>
+                      <select
+                        id="edit-assignee"
+                        value={editAssigneeId}
+                        onChange={(e) => setEditAssigneeId(e.target.value)}
+                        className="w-full rounded-md border border-outline-variant bg-surface-container-lowest px-sm py-xs text-body-md text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                      >
+                        <option value="">Unassigned</option>
+                        {issue.assignee_id && !members.some((m) => m.user_id === issue.assignee_id) && (
+                          <option value={issue.assignee_id} disabled>Previous assignee (not a member)</option>
+                        )}
+                        {members.filter((m) => canDevelopIssues(m.role) || m.user_id === issue.assignee_id).map((m) => {
+                          const roleLabel = m.role === 'OWNER' ? 'Owner' : m.role === 'DEVELOPER' ? 'Developer' : m.role
+                          return (
+                            <option key={m.user_id} value={m.user_id} disabled={!canDevelopIssues(m.role)}>
+                              {m.full_name ?? 'Unnamed'} ({roleLabel}){!canDevelopIssues(m.role) ? ' — previous assignment' : ''}
+                            </option>
+                          )
+                        })}
+                      </select>
+                    </div>
                   </div>
 
                   <div>
-                    <label className="mb-xs block text-label-md font-bold text-on-surface">
-                      Assignee
-                    </label>
-                    <select
-                      value={editAssigneeId}
-                      onChange={(e) => setEditAssigneeId(e.target.value)}
-                      className="w-full rounded-md border border-outline-variant bg-surface-container-low px-md py-xs text-body-md text-on-surface outline-none focus:border-primary focus:bg-surface-container-lowest"
-                    >
-                      <option value="">Unassigned</option>
-                      {issue.assignee_id && !members.some((m) => m.user_id === issue.assignee_id) && (
-                        <option value={issue.assignee_id} disabled>Previous assignee (not a member)</option>
-                      )}
-                      {members.filter((m) => canDevelopIssues(m.role) || m.user_id === issue.assignee_id).map((m) => (
-                        <option key={m.user_id} value={m.user_id} disabled={!canDevelopIssues(m.role)}>
-                          {m.full_name ?? 'Unnamed'} ({m.role}){!canDevelopIssues(m.role) ? ' — previous assignment' : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="mb-xs block text-label-md font-bold text-on-surface">
-                    Description
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={editDescription}
-                    onChange={(e) => setEditDescription(e.target.value)}
-                    className="w-full rounded-md border border-outline-variant bg-surface-container-low px-md py-xs text-body-md text-on-surface outline-none focus:border-primary focus:bg-surface-container-lowest"
-                    placeholder="Detailed explanation of the issue"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 gap-md sm:grid-cols-2">
-                  <div>
-                    <label className="mb-xs block text-label-md font-bold text-on-surface">
-                      Expected Result
+                    <label htmlFor="edit-description" className="mb-xs block text-label-md font-semibold text-on-surface">
+                      Description
                     </label>
                     <textarea
-                      rows={2}
-                      value={editExpectedResult}
-                      onChange={(e) => setEditExpectedResult(e.target.value)}
-                      className="w-full rounded-md border border-outline-variant bg-surface-container-low px-md py-xs text-body-md text-on-surface outline-none focus:border-primary focus:bg-surface-container-lowest"
-                      placeholder="What should have happened"
+                      id="edit-description"
+                      rows={3}
+                      value={editDescription}
+                      onChange={(e) => setEditDescription(e.target.value)}
+                      className="w-full rounded-md border border-outline-variant bg-surface-container-lowest px-sm py-xs text-body-md leading-relaxed text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                      placeholder="Context, user impact, or relevant notes"
                     />
                   </div>
+                </section>
+
+                {/* 2. Reproduction Details */}
+                <section className="space-y-sm border-t border-outline-variant pt-md">
+                  <h3 className="text-label-md font-semibold text-on-surface-variant">
+                    Reproduction
+                  </h3>
+
                   <div>
-                    <label className="mb-xs block text-label-md font-bold text-on-surface">
-                      Actual Result
+                    <label htmlFor="edit-steps" className="mb-xs block text-label-md font-semibold text-on-surface">
+                      Steps to reproduce
                     </label>
                     <textarea
-                      rows={2}
-                      value={editActualResult}
-                      onChange={(e) => setEditActualResult(e.target.value)}
-                      className="w-full rounded-md border border-outline-variant bg-surface-container-low px-md py-xs text-body-md text-on-surface outline-none focus:border-primary focus:bg-surface-container-lowest"
-                      placeholder="What actually happened"
+                      id="edit-steps"
+                      rows={3}
+                      value={editStepsToReproduce}
+                      onChange={(e) => setEditStepsToReproduce(e.target.value)}
+                      className="w-full rounded-md border border-outline-variant bg-surface-container-lowest px-sm py-xs text-body-md leading-relaxed text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                      placeholder={'1. Go to...\n2. Click on...\n3. Observe error'}
                     />
                   </div>
-                </div>
 
-                <div>
-                  <label className="mb-xs block text-label-md font-bold text-on-surface">
-                    Steps to Reproduce
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={editStepsToReproduce}
-                    onChange={(e) => setEditStepsToReproduce(e.target.value)}
-                    className="w-full rounded-md border border-outline-variant bg-surface-container-low px-md py-xs font-mono text-code-sm text-on-surface outline-none focus:border-primary focus:bg-surface-container-lowest"
-                    placeholder="1. Go to...&#10;2. Click on...&#10;3. See error"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-xs block text-label-md font-bold text-on-surface">
-                    Environment Manifest
-                  </label>
-                  <div className="grid grid-cols-1 gap-xs sm:grid-cols-3">
-                    <input
-                      type="text"
-                      value={editDevice}
-                      onChange={(e) => setEditDevice(e.target.value)}
-                      className="w-full rounded border border-outline-variant bg-surface-container-low px-xs py-1 font-mono text-code-xs text-on-surface outline-none focus:border-primary focus:bg-surface-container-lowest"
-                      placeholder="Device / OS"
-                    />
-                    <input
-                      type="text"
-                      value={editBrowser}
-                      onChange={(e) => setEditBrowser(e.target.value)}
-                      className="w-full rounded border border-outline-variant bg-surface-container-low px-xs py-1 font-mono text-code-xs text-on-surface outline-none focus:border-primary focus:bg-surface-container-lowest"
-                      placeholder="Browser"
-                    />
-                    <input
-                      type="text"
-                      value={editAppVersion}
-                      onChange={(e) => setEditAppVersion(e.target.value)}
-                      className="w-full rounded border border-outline-variant bg-surface-container-low px-xs py-1 font-mono text-code-xs text-on-surface outline-none focus:border-primary focus:bg-surface-container-lowest"
-                      placeholder="App Version"
-                    />
+                  <div className="grid grid-cols-1 gap-sm sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="edit-expected" className="mb-xs flex items-center gap-xs text-label-md font-semibold text-emerald-800">
+                        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-600" />
+                        <span>Expected outcome</span>
+                      </label>
+                      <textarea
+                        id="edit-expected"
+                        rows={2}
+                        value={editExpectedResult}
+                        onChange={(e) => setEditExpectedResult(e.target.value)}
+                        className="w-full rounded-md border border-outline-variant bg-surface-container-lowest px-sm py-xs text-body-md leading-relaxed text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                        placeholder="What should happen"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="edit-actual" className="mb-xs flex items-center gap-xs text-label-md font-semibold text-rose-800">
+                        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-rose-600" />
+                        <span>Actual failure</span>
+                      </label>
+                      <textarea
+                        id="edit-actual"
+                        rows={2}
+                        value={editActualResult}
+                        onChange={(e) => setEditActualResult(e.target.value)}
+                        className="w-full rounded-md border border-outline-variant bg-surface-container-lowest px-sm py-xs text-body-md leading-relaxed text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                        placeholder="What actually happened"
+                      />
+                    </div>
                   </div>
-                </div>
+                </section>
+
+                {/* 3. Schedule & Deadlines */}
+                <section className="space-y-sm border-t border-outline-variant pt-md">
+                  <h3 className="text-label-md font-semibold text-on-surface-variant">
+                    Schedule
+                  </h3>
+                  <DeadlineFields prefix="edit" value={editDeadlines} onChange={setEditDeadlines} timezone={editDeadlines.entry_timezone} disabled={savingEdit} />
+                  {removedTargets.length > 0 && (
+                    <div role="alert" className="rounded-md border border-amber-600/40 bg-amber-500/10 p-sm text-body-md text-amber-900">
+                      <p className="font-semibold">Saving this deadline type removes these saved targets:</p>
+                      <ul className="my-sm list-inside list-disc">
+                        {removedTargets.map((key) => <li key={key}>{deadlineLabel(key, deadlineMode(issue))}: {formatSavedDeadline(issue, key, editDeadlines.entry_timezone)}</li>)}
+                      </ul>
+                      <label className="flex items-start gap-xs">
+                        <input type="checkbox" required disabled={savingEdit} checked={reviewedRemovalKey === removalReviewKey} onChange={(event) => setReviewedRemovalKey(event.target.checked ? removalReviewKey : null)} className="mt-1 accent-primary" />
+                        I understand these targets will be removed. Their previous values will remain in history.
+                      </label>
+                    </div>
+                  )}
+                </section>
+
+                {/* 4. Environment (Optional) */}
+                <section className="space-y-sm border-t border-outline-variant pt-md">
+                  <h3 className="text-label-md font-semibold text-on-surface-variant">
+                    Environment <span className="font-normal">(optional)</span>
+                  </h3>
+                  <div className="grid grid-cols-1 gap-sm sm:grid-cols-3">
+                    <div>
+                      <label htmlFor="edit-device" className="mb-xs block text-label-md font-medium text-on-surface">
+                        Device / OS
+                      </label>
+                      <input
+                        id="edit-device"
+                        type="text"
+                        value={editDevice}
+                        onChange={(e) => setEditDevice(e.target.value)}
+                        className="w-full rounded-md border border-outline-variant bg-surface-container-lowest px-sm py-xs text-body-md text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                        placeholder="e.g. Windows 11"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="edit-browser" className="mb-xs block text-label-md font-medium text-on-surface">
+                        Browser
+                      </label>
+                      <input
+                        id="edit-browser"
+                        type="text"
+                        value={editBrowser}
+                        onChange={(e) => setEditBrowser(e.target.value)}
+                        className="w-full rounded-md border border-outline-variant bg-surface-container-lowest px-sm py-xs text-body-md text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                        placeholder="e.g. Chrome 124"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="edit-app-version" className="mb-xs block text-label-md font-medium text-on-surface">
+                        App version
+                      </label>
+                      <input
+                        id="edit-app-version"
+                        type="text"
+                        value={editAppVersion}
+                        onChange={(e) => setEditAppVersion(e.target.value)}
+                        className="w-full rounded-md border border-outline-variant bg-surface-container-lowest px-sm py-xs font-mono text-code-sm text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                        placeholder="e.g. v2.8.0"
+                      />
+                    </div>
+                  </div>
+                </section>
               </div>
 
-              <div className="flex items-center justify-end gap-sm border-t border-outline-variant bg-surface-container-low px-md py-sm">
+              <div className="flex items-center justify-end gap-xs border-t border-outline-variant bg-surface-container-low px-md py-sm">
                 <button
                   type="button"
                   disabled={savingEdit}
                   onClick={() => setEditModalOpen(false)}
-                  className="rounded-md border border-outline-variant bg-surface-container-lowest px-md py-xs text-label-md font-semibold text-on-surface hover:bg-surface-container transition-colors"
+                  className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-outline-variant bg-surface-container-lowest px-md text-body-md font-medium text-on-surface hover:bg-surface-container transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingEdit}
-                  className="rounded-md bg-primary px-lg py-xs text-label-md font-semibold text-on-primary hover:bg-primary-container transition-colors disabled:opacity-50"
+                  className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-md bg-primary px-md text-body-md font-semibold text-on-primary hover:bg-primary-container transition-colors disabled:opacity-50"
                 >
-                  {savingEdit ? 'Saving…' : 'Save Changes'}
+                  {savingEdit ? 'Saving…' : 'Save changes'}
                 </button>
               </div>
             </form>

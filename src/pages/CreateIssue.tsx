@@ -67,13 +67,13 @@ const priorities: {
     value: 'LOW',
     label: 'Low',
     icon: ChevronDown,
-    iconClass: 'text-slate-400',
-    checkedClass: 'border-slate-400 bg-surface-container text-on-surface-variant font-semibold',
+    iconClass: 'text-slate-600',
+    checkedClass: 'border-slate-500 bg-slate-100 text-slate-900 font-semibold',
   },
 ]
 
 const inputClass =
-  'w-full rounded-md border border-outline-variant bg-surface-container-lowest px-md py-sm text-body-md text-on-surface outline-none placeholder:text-outline focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all'
+  'w-full rounded-md border border-outline-variant bg-surface-container-lowest px-sm py-xs text-body-md text-on-surface outline-none placeholder:text-on-surface-variant/75 focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all'
 
 type Member = { user_id: string; role: ProjectRole; full_name: string | null }
 
@@ -257,27 +257,27 @@ function IssueForm({ project: currentProject }: { project: Project }) {
       <div className="flex flex-1 flex-col min-w-0">
         <TopBar />
 
-        <main className="flex-1 px-md py-md lg:px-lg lg:py-lg">
+        <main className="mx-auto w-full max-w-[1200px] flex-1 px-md py-md lg:px-lg lg:py-lg">
           {/* Header Strip */}
-          <div className="mb-lg flex flex-col gap-sm sm:flex-row sm:items-center sm:justify-between border-b border-outline-variant pb-md">
-            <div>
+          <div className="mb-md flex flex-col gap-sm sm:flex-row sm:items-end sm:justify-between border-b border-outline-variant pb-md">
+            <div className="min-w-0 flex-1">
               <div className="mb-xs flex items-center gap-xs text-body-md text-on-surface-variant">
-                <Link to="/issues" className="hover:text-primary transition-colors">
+                <Link to="/issues" className="font-medium hover:text-primary transition-colors">
                   Issues
                 </Link>
-                <ChevronRight size={14} />
-                <span className="font-semibold text-on-surface">Log Issue</span>
+                <ChevronRight size={14} className="text-on-surface-variant" />
+                <span className="font-medium text-on-surface">New issue</span>
               </div>
-              <h1 className="text-headline-xl font-bold tracking-tight text-on-surface">
-                Report QA Issue
+              <h1 className="text-headline-lg xl:text-headline-xl font-bold tracking-tight text-on-surface">
+                Report issue
               </h1>
             </div>
 
-            <div className="flex items-center gap-xs sm:gap-sm">
+            <div className="flex shrink-0 items-center gap-xs">
               <button
                 type="button"
                 onClick={handleCancel}
-                className="rounded-md border border-outline-variant bg-surface-container-lowest px-md py-sm text-body-md font-medium text-on-surface hover:bg-surface-container transition-colors"
+                className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-outline-variant bg-surface-container-lowest px-md text-body-md font-medium text-on-surface hover:bg-surface-container transition-colors"
               >
                 Cancel
               </button>
@@ -285,37 +285,35 @@ function IssueForm({ project: currentProject }: { project: Project }) {
                 type="submit"
                 form="issue-form"
                 disabled={submitting}
-                className="inline-flex items-center gap-xs rounded-md bg-primary px-md py-sm text-body-md font-semibold text-on-primary hover:bg-primary-container transition-colors disabled:opacity-60"
+                className="inline-flex h-9 shrink-0 items-center justify-center gap-xs whitespace-nowrap rounded-md bg-primary px-md text-body-md font-semibold text-on-primary hover:bg-primary-container transition-colors disabled:opacity-60"
               >
-                <Save size={16} />
-                <span>{submitting ? 'Recording Issue…' : 'Save & File Issue'}</span>
+                <Save size={15} />
+                <span>{submitting ? 'Saving…' : 'Save issue'}</span>
               </button>
             </div>
           </div>
 
-          <p className="mb-md text-body-sm text-on-surface-variant" role="status">
-            Draft for <strong>{currentProject.name}</strong>. Text and selected files stay with this project during this tab session.
-            {' '}Reloading or signing out discards unsaved drafts.
+          <p className="mb-md text-label-md text-on-surface-variant" role="status">
+            Draft for <strong className="font-semibold text-on-surface">{currentProject.name}</strong>. Unsaved text and files stay with this project during this tab session.
           </p>
           {error && (
-            <div className="mb-lg rounded-md border border-error/30 bg-error-container px-md py-sm text-body-md font-medium text-on-error-container">
+            <div role="alert" className="mb-md rounded-md border border-error/30 bg-error-container px-md py-sm text-body-md font-medium text-on-error-container">
               {error}
             </div>
           )}
 
-          <form id="issue-form" onSubmit={handleSubmit} className="grid grid-cols-1 gap-lg lg:grid-cols-12">
-            {/* Left Column: Issue Blueprint & Repro (lg:col-span-8) */}
-            <div className="flex flex-col gap-lg lg:col-span-8">
-              <DeadlineFields prefix="create" value={deadlines} onChange={setDeadlines} timezone={deadlines.entry_timezone} disabled={submitting} />
-              {/* Issue Summary */}
+          <form id="issue-form" onSubmit={handleSubmit} className="grid grid-cols-1 gap-md lg:grid-cols-12">
+            {/* Left Column: Summary, Reproduction, Schedule & Attachments (lg:col-span-8) */}
+            <div className="flex flex-col gap-md lg:col-span-8">
+              {/* 1. Issue Summary */}
               <div className="rounded-lg border border-outline-variant bg-surface-container-lowest">
-                <div className="border-b border-outline-variant px-lg py-sm text-headline-md font-semibold text-on-surface">
-                  Issue Summary
+                <div className="border-b border-outline-variant px-md py-sm text-body-md font-semibold text-on-surface">
+                  Issue summary
                 </div>
-                <div className="flex flex-col gap-md p-lg">
+                <div className="flex flex-col gap-md p-md">
                   <div>
                     <label htmlFor="title" className="mb-xs block text-label-md font-semibold text-on-surface">
-                      Summary Title <span className="text-error">*</span>
+                      Title <span className="text-error">*</span>
                     </label>
                     <input
                       id="title"
@@ -329,44 +327,45 @@ function IssueForm({ project: currentProject }: { project: Project }) {
                   </div>
                   <div>
                     <label htmlFor="description" className="mb-xs block text-label-md font-semibold text-on-surface">
-                      Detailed Context &amp; Scope
+                      Description
                     </label>
                     <textarea
                       id="description"
                       rows={4}
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
-                      placeholder="Provide full context, affected customer impact, or related dependencies..."
-                      className={inputClass}
+                      placeholder="Provide context, affected user impact, or related notes..."
+                      className={`${inputClass} leading-relaxed`}
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Steps to Reproduce */}
+              {/* 2. Reproduction */}
               <div className="rounded-lg border border-outline-variant bg-surface-container-lowest">
-                <div className="border-b border-outline-variant px-lg py-sm text-headline-md font-semibold text-on-surface">
-                  Steps to Reproduce
+                <div className="border-b border-outline-variant px-md py-sm text-body-md font-semibold text-on-surface">
+                  Reproduction
                 </div>
-                <div className="flex flex-col gap-md p-lg">
+                <div className="flex flex-col gap-md p-md">
                   <div>
                     <label htmlFor="steps" className="mb-xs block text-label-md font-semibold text-on-surface">
-                      Steps to Reproduce
+                      Steps to reproduce
                     </label>
                     <textarea
                       id="steps"
                       rows={4}
                       value={steps}
                       onChange={(e) => setSteps(e.target.value)}
-                      placeholder={'1. Navigate to Project Settings\n2. Toggle "Public Join Code"\n3. Hard reload browser (Cmd+Shift+R)\n4. Observe switch state'}
-                      className={`${inputClass} font-mono text-code-sm`}
+                      placeholder={'1. Navigate to Project Settings\n2. Toggle "Public Join Code"\n3. Reload the browser\n4. Observe switch state'}
+                      className={`${inputClass} leading-relaxed`}
                     />
                   </div>
 
                   <div className="grid grid-cols-1 gap-md md:grid-cols-2">
                     <div>
-                      <label htmlFor="expected" className="mb-xs block text-label-md font-semibold text-on-surface">
-                        Expected Result
+                      <label htmlFor="expected" className="mb-xs flex items-center gap-xs text-label-md font-semibold text-emerald-800">
+                        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-600" />
+                        <span>Expected outcome</span>
                       </label>
                       <textarea
                         id="expected"
@@ -374,44 +373,48 @@ function IssueForm({ project: currentProject }: { project: Project }) {
                         value={expected}
                         onChange={(e) => setExpected(e.target.value)}
                         placeholder="State should remain enabled after reload..."
-                        className={inputClass}
+                        className={`${inputClass} leading-relaxed`}
                       />
                     </div>
                     <div>
-                      <label htmlFor="actual" className="mb-xs block text-label-md font-semibold text-on-surface">
-                        Actual Result
+                      <label htmlFor="actual" className="mb-xs flex items-center gap-xs text-label-md font-semibold text-rose-800">
+                        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-rose-600" />
+                        <span>Actual failure</span>
                       </label>
                       <textarea
                         id="actual"
                         rows={3}
                         value={actual}
                         onChange={(e) => setActual(e.target.value)}
-                        placeholder="Switch resets to disabled state without error toast..."
-                        className={inputClass}
+                        placeholder="Switch resets to disabled state without error message..."
+                        className={`${inputClass} leading-relaxed`}
                       />
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Evidence & Attachments */}
+              {/* 3. Schedule & Deadlines */}
+              <DeadlineFields prefix="create" value={deadlines} onChange={setDeadlines} timezone={deadlines.entry_timezone} disabled={submitting} />
+
+              {/* 4. Evidence & Attachments */}
               <div className="rounded-lg border border-outline-variant bg-surface-container-lowest">
-                <div className="border-b border-outline-variant px-lg py-sm text-headline-md font-semibold text-on-surface">
-                  Evidence &amp; Artifacts
+                <div className="border-b border-outline-variant px-md py-sm text-body-md font-semibold text-on-surface">
+                  Evidence &amp; attachments
                 </div>
-                <div className="flex flex-col gap-md p-lg">
+                <div className="flex flex-col gap-md p-md">
                   <div
                     onClick={() => fileInputRef.current?.click()}
                     onDrop={handleDrop}
                     onDragOver={(e) => e.preventDefault()}
                     className="cursor-pointer rounded-md border-2 border-dashed border-outline-variant p-lg text-center transition-colors hover:border-primary/40 hover:bg-surface-container-low"
                   >
-                    <UploadCloud className="mx-auto mb-xs text-outline" size={32} />
+                    <UploadCloud className="mx-auto mb-xs text-on-surface-variant" size={28} />
                     <p className="mb-xs text-body-md font-semibold text-on-surface">
-                      Drop screenshots, HAR logs, or test recordings
+                      Drop screenshots, logs, or recordings
                     </p>
                     <p className="text-label-md text-on-surface-variant">
-                      Images, MP4, WebM, or text traces up to 50MB
+                      Images, MP4, WebM, or text traces up to 50 MB
                     </p>
                     <input
                       ref={fileInputRef}
@@ -459,17 +462,17 @@ function IssueForm({ project: currentProject }: { project: Project }) {
               </div>
             </div>
 
-            {/* Right Column: Classification & Environment (lg:col-span-4) */}
-            <div className="flex flex-col gap-lg lg:col-span-4">
-              {/* Classification */}
+            {/* Right Column: Details & Environment (lg:col-span-4) */}
+            <div className="flex flex-col gap-md lg:col-span-4">
+              {/* Details */}
               <div className="rounded-lg border border-outline-variant bg-surface-container-lowest">
-                <div className="border-b border-outline-variant px-lg py-sm text-headline-md font-semibold text-on-surface">
-                  Classification
+                <div className="border-b border-outline-variant px-md py-sm text-body-md font-semibold text-on-surface">
+                  Details
                 </div>
-                <div className="flex flex-col gap-md p-lg">
+                <div className="flex flex-col gap-md p-md">
                   <div>
                     <span className="mb-xs block text-label-md font-semibold text-on-surface">
-                      Severity Priority
+                      Priority
                     </span>
                     <div className="grid grid-cols-2 gap-xs">
                       {priorities.map(({ value, label, icon: Icon, iconClass, checkedClass }) => {
@@ -514,13 +517,13 @@ function IssueForm({ project: currentProject }: { project: Project }) {
 
                   <div>
                     <span className="mb-xs block text-label-md font-semibold text-on-surface">
-                      Target Project
+                      Project
                     </span>
-                    <div className="rounded-md border border-outline-variant bg-surface-container-low px-md py-sm flex items-center justify-between">
-                      <span className="text-body-md font-semibold text-on-surface">
+                    <div className="rounded-md border border-outline-variant bg-surface-container-low px-sm py-xs flex items-center justify-between gap-sm">
+                      <span className="min-w-0 truncate text-body-md font-medium text-on-surface" title={currentProject?.name}>
                         {currentProject?.name}
                       </span>
-                      <span className="font-mono text-code-xs font-bold text-primary">
+                      <span className="shrink-0 font-mono text-code-xs font-semibold text-primary">
                         [{currentProject?.key}]
                       </span>
                     </div>
@@ -528,48 +531,48 @@ function IssueForm({ project: currentProject }: { project: Project }) {
                 </div>
               </div>
 
-              {/* Environment Manifest */}
+              {/* Environment */}
               <div className="rounded-lg border border-outline-variant bg-surface-container-lowest">
-                <div className="border-b border-outline-variant px-lg py-sm text-headline-md font-semibold text-on-surface">
-                  Environment Manifest
+                <div className="border-b border-outline-variant px-md py-sm text-body-md font-semibold text-on-surface">
+                  Environment <span className="font-normal text-on-surface-variant">(optional)</span>
                 </div>
-                <div className="flex flex-col gap-md p-lg">
+                <div className="flex flex-col gap-md p-md">
                   <div>
                     <label htmlFor="device" className="mb-xs block text-label-md font-semibold text-on-surface">
-                      Device / OS Spec
+                      Device / OS
                     </label>
                     <input
                       id="device"
                       type="text"
                       value={device}
                       onChange={(e) => setDevice(e.target.value)}
-                      placeholder="e.g. macOS Sonoma 14.4 / MacBook Pro M2"
+                      placeholder="e.g. Windows 11 / MacBook Pro"
                       className={inputClass}
                     />
                   </div>
                   <div>
                     <label htmlFor="browser" className="mb-xs block text-label-md font-semibold text-on-surface">
-                      Browser / Runtime
+                      Browser
                     </label>
                     <input
                       id="browser"
                       type="text"
                       value={browser}
                       onChange={(e) => setBrowser(e.target.value)}
-                      placeholder="e.g. Chrome 124.0.6367.91"
+                      placeholder="e.g. Chrome 124"
                       className={inputClass}
                     />
                   </div>
                   <div>
                     <label htmlFor="app_version" className="mb-xs block text-label-md font-semibold text-on-surface">
-                      App Build / Release Tag
+                      App version
                     </label>
                     <input
                       id="app_version"
                       type="text"
                       value={appVersion}
                       onChange={(e) => setAppVersion(e.target.value)}
-                      placeholder="e.g. v2.8.0-rc.3"
+                      placeholder="e.g. v2.8.0"
                       className={`${inputClass} font-mono text-code-sm`}
                     />
                   </div>

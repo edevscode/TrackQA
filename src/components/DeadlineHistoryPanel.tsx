@@ -9,8 +9,10 @@ export default function DeadlineHistoryPanel({ entries, members }: { entries: De
   const visibleEntries = entries.filter(relevantDeadlineHistory)
   if (!visibleEntries.length) return null
   return (
-    <details className="mb-md rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
-      <summary className="cursor-pointer text-label-md font-semibold">Deadline history ({visibleEntries.length}{entries.length === 100 ? ' recent' : ''})</summary>
+    <details className="rounded-lg border border-outline-variant bg-surface-container-lowest px-md py-sm">
+      <summary className="cursor-pointer select-none text-body-md font-semibold text-on-surface hover:text-primary">
+        Deadline history ({visibleEntries.length}{entries.length === 100 ? ' recent' : ''})
+      </summary>
       <ol className="mt-sm space-y-sm">
         {visibleEntries.map((entry) => {
           const actor = members.find((member) => member.user_id === entry.actor_id)?.full_name ?? (entry.actor_id ? `Member ${entry.actor_id.slice(0, 8)}` : 'System')
