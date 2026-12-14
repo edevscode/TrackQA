@@ -49,7 +49,7 @@ function RequireProject() {
     return <Navigate to={hasPendingInvite ? '/projects/join' : '/welcome'} replace />
   }
 
-  return <Outlet />
+  return <Outlet key={currentProject.id} />
 }
 
 export default RequireProject

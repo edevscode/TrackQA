@@ -17,6 +17,22 @@ import TrackQALogo from './TrackQALogo'
 import { useAuth } from '../contexts/AuthContext'
 import { useSidebar } from '../contexts/SidebarContext'
 import { useProject } from '../contexts/ProjectContext'
+import type { ProjectRole } from '../lib/database.types'
+
+const ROLE_LABEL: Record<ProjectRole, { label: string; className: string }> = {
+  OWNER: {
+    label: 'OWNER',
+    className: 'border-primary/30 bg-primary-fixed/40 text-primary',
+  },
+  QA: {
+    label: 'QA',
+    className: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400',
+  },
+  DEVELOPER: {
+    label: 'DEV',
+    className: 'border-outline-variant bg-surface-container text-on-surface-variant',
+  },
+}
 
 const navItems = [
   { label: 'Dashboard', icon: LayoutGrid, to: '/dashboard' },
@@ -30,7 +46,7 @@ const navItems = [
 function Sidebar() {
   const navigate = useNavigate()
   const { signOut } = useAuth()
-  const { canReportIssues } = useProject()
+  const { currentProject, currentRole, canReportIssues } = useProject()
   const { collapsed, mobileOpen, setMobileOpen } = useSidebar()
   const [showSignOutModal, setShowSignOutModal] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -80,6 +96,47 @@ function Sidebar() {
             <X size={20} />
           </button>
         </div>
+
+        {/* Active Project Context Indicator */}
+        {currentProject && (
+          <div className={collapsed ? 'px-xs pb-sm' : 'px-sm pb-sm'}>
+            {collapsed ? (
+              <div
+                title={`Active project: [${currentProject.key}] ${currentProject.name}${currentRole ? ` (${ROLE_LABEL[currentRole].label})` : ''}`}
+                className="mx-auto flex h-9 w-10 items-center justify-center rounded-md border border-primary/30 bg-primary-fixed/40 font-mono text-[10px] font-bold text-primary"
+              >
+                {currentProject.key.slice(0, 4)}
+              </div>
+            ) : (
+              <div className="rounded-lg border border-outline-variant bg-surface-container-low p-xs">
+                <div className="flex items-center justify-between gap-xs">
+                  <span className="flex items-center gap-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">
+                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    Active Project
+                  </span>
+                  {currentRole && (
+                    <span
+                      className={`rounded border px-1 py-0.2 font-mono text-[10px] font-semibold uppercase ${ROLE_LABEL[currentRole].className}`}
+                    >
+                      {ROLE_LABEL[currentRole].label}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1 flex items-center gap-1.5 min-w-0">
+                  <span className="shrink-0 rounded bg-primary-fixed px-1.5 py-0.2 font-mono text-code-xs font-bold text-on-primary-fixed">
+                    {currentProject.key}
+                  </span>
+                  <span
+                    className="truncate text-body-md font-semibold text-on-surface"
+                    title={currentProject.name}
+                  >
+                    {currentProject.name}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Create Issue Action */}
         {canReportIssues && <div className={`pb-sm ${collapsed ? 'px-xs' : 'px-sm pt-xs'}`}>

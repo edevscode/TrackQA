@@ -247,6 +247,14 @@ function IssueDetail() {
   const attachmentInputRef = useRef<HTMLInputElement>(null)
   const [uploadingAttachment, setUploadingAttachment] = useState(false)
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const [editModalOpen, setEditModalOpen] = useState(false)
   const editDialogRef = useDialogFocus(editModalOpen, () => {
@@ -312,7 +320,7 @@ function IssueDetail() {
       setProject(projectData)
       setReporter(reporterProfile)
 
-      if (projectData && localStorage.getItem('trackqa:currentProjectId') !== projectData.id) {
+      if (mountedRef.current && projectData && localStorage.getItem('trackqa:currentProjectId') !== projectData.id) {
         setCurrentProjectId(projectData.id)
       }
 

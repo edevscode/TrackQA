@@ -1,5 +1,6 @@
 import {
   Archive,
+  ArrowLeftRight,
   ArrowRight,
   Bell,
   Bug,
@@ -17,15 +18,32 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import Avatar from './Avatar'
+import ConfirmModal from './ConfirmModal'
 import { useAuth } from '../contexts/AuthContext'
 import { useProject } from '../contexts/ProjectContext'
 import { useSidebar } from '../contexts/SidebarContext'
 import { useRealtimeSync } from '../hooks/useRealtimeSync'
+import { resolveProjectSwitchDestination } from '../lib/projectSwitch'
 import { buildIssueSearchOrFilter, parseSearchIssueNumber } from '../lib/searchFilter'
 import { supabase } from '../lib/supabase'
-import type { IssuePriority, IssueStatus } from '../lib/database.types'
+import type { IssuePriority, IssueStatus, Project, ProjectRole } from '../lib/database.types'
+
+const ROLE_PILL: Record<ProjectRole, { label: string; className: string }> = {
+  OWNER: {
+    label: 'OWNER',
+    className: 'border-primary/30 bg-primary-fixed/40 text-primary',
+  },
+  QA: {
+    label: 'QA',
+    className: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400',
+  },
+  DEVELOPER: {
+    label: 'DEV',
+    className: 'border-outline-variant bg-surface-container text-on-surface-variant',
+  },
+}
 
 interface IssueSearchResult {
   id: string
@@ -37,11 +55,20 @@ interface IssueSearchResult {
 
 function TopBar() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { profile, user } = useAuth()
-  const { projects, currentProject, canReportIssues, setCurrentProjectId } = useProject()
+  const {
+    projects,
+    currentProject,
+    currentRole,
+    getProjectRole,
+    canReportIssues,
+    setCurrentProjectId,
+  } = useProject()
   const { collapsed, toggleCollapsed, toggleMobileOpen } = useSidebar()
 
   const [projectMenuOpen, setProjectMenuOpen] = useState(false)
+  const [pendingSwitchProject, setPendingSwitchProject] = useState<Project | null>(null)
   const [unreadCount, setUnreadCount] = useState<number>(0)
   const [hasPendingInvite, setHasPendingInvite] = useState(false)
 
@@ -54,6 +81,36 @@ function TopBar() {
 
   const searchInputRef = useRef<HTMLInputElement>(null)
   const searchContainerRef = useRef<HTMLDivElement>(null)
+
+  const activeProjectId = currentProject?.id ?? null
+  const requestProjectSwitch = useCallback(
+    (target: Project) => {
+      setProjectMenuOpen(false)
+      setSearchFocused(false)
+      if (target.id === activeProjectId) return
+      setPendingSwitchProject(target)
+    },
+    [activeProjectId],
+  )
+
+  const pendingTargetRole = pendingSwitchProject ? getProjectRole(pendingSwitchProject.id) : null
+  const pendingDestination = pendingSwitchProject
+    ? resolveProjectSwitchDestination(
+        location.pathname,
+        pendingSwitchProject.name,
+        pendingSwitchProject.key,
+      )
+    : null
+
+  const confirmProjectSwitch = () => {
+    if (!pendingSwitchProject || !pendingDestination) return
+    const target = pendingSwitchProject
+    const nextPath = pendingDestination.targetPath
+    setPendingSwitchProject(null)
+    setSearchQuery('')
+    navigate(nextPath)
+    setCurrentProjectId(target.id, { announce: true })
+  }
 
   // Universal Modifier Key (⌘ on Mac, Ctrl on Windows/Linux)
   const isMac = typeof window !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.userAgent)
@@ -233,15 +290,12 @@ function TopBar() {
     filteredProjects.forEach((proj) => {
       list.push({
         id: `proj-${proj.id}`,
-        execute: () => {
-          setCurrentProjectId(proj.id)
-          navigate('/dashboard')
-        },
+        execute: () => requestProjectSwitch(proj),
       })
     })
 
     return list
-  }, [searchResults, filteredNavActions, filteredProjects, navigate, setCurrentProjectId])
+  }, [searchResults, filteredNavActions, filteredProjects, navigate, requestProjectSwitch])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (!searchFocused) return
@@ -451,11 +505,7 @@ function TopBar() {
                         <button
                           key={proj.id}
                           type="button"
-                          onClick={() => {
-                            setCurrentProjectId(proj.id)
-                            navigate('/dashboard')
-                            setSearchFocused(false)
-                          }}
+                          onClick={() => requestProjectSwitch(proj)}
                           onMouseEnter={() => setSelectedIndex(globalIdx)}
                           className={`flex w-full items-center justify-between rounded-md px-sm py-1.5 text-left transition-colors ${
                             isSelected
@@ -578,12 +628,46 @@ function TopBar() {
           <button
             type="button"
             onClick={() => setProjectMenuOpen((v) => !v)}
-            className="relative flex items-center gap-sm rounded-md border border-outline-variant px-md py-sm text-body-md font-medium text-on-surface hover:bg-surface-container-low"
+            aria-expanded={projectMenuOpen}
+            aria-haspopup="menu"
+            title={
+              currentProject
+                ? `Active project: [${currentProject.key}] ${currentProject.name}`
+                : 'Select project'
+            }
+            className={`relative flex items-center gap-xs rounded-md border px-sm py-1.5 text-body-md font-medium text-on-surface transition-colors sm:gap-sm sm:px-md sm:py-sm ${
+              projectMenuOpen
+                ? 'border-primary bg-surface-container-low ring-2 ring-primary/15'
+                : 'border-outline-variant bg-surface-container-lowest hover:border-outline hover:bg-surface-container-low'
+            }`}
           >
-            <span className="max-w-[100px] truncate sm:max-w-[200px] lg:max-w-[260px]">
+            {currentProject && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 shrink-0 rounded-full bg-emerald-500"
+                />
+                <span className="shrink-0 rounded bg-primary-fixed px-1.5 py-0.5 font-mono text-code-xs font-bold text-on-primary-fixed">
+                  {currentProject.key}
+                </span>
+              </>
+            )}
+            <span className="max-w-[90px] truncate font-semibold sm:max-w-[160px] lg:max-w-[220px]">
               {currentProject?.name ?? 'Select project'}
             </span>
-            <ChevronDown size={16} className="shrink-0" />
+            {currentRole && (
+              <span
+                className={`hidden shrink-0 rounded border px-1.5 py-0.2 font-mono text-[10px] font-semibold uppercase xl:inline-block ${ROLE_PILL[currentRole].className}`}
+              >
+                {ROLE_PILL[currentRole].label}
+              </span>
+            )}
+            <ChevronDown
+              size={16}
+              className={`shrink-0 text-on-surface-variant transition-transform duration-150 ${
+                projectMenuOpen ? 'rotate-180' : ''
+              }`}
+            />
             {hasPendingInvite && (
               <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-error" />
             )}
@@ -595,32 +679,65 @@ function TopBar() {
                 className="fixed inset-0 z-40"
                 onClick={() => setProjectMenuOpen(false)}
               />
-              <div className="absolute right-0 top-full z-50 mt-xs w-64 rounded-md border border-outline-variant bg-surface-container-lowest py-xs shadow-lg">
-                <div className="border-b border-outline-variant px-md py-xs text-label-md font-semibold text-on-surface-variant">
-                  Projects
+              <div
+                role="menu"
+                className="absolute right-0 top-full z-50 mt-xs w-72 rounded-lg border border-outline-variant bg-surface-container-lowest py-xs shadow-xl"
+              >
+                <div className="flex items-center justify-between border-b border-outline-variant px-md py-xs">
+                  <span className="text-label-md font-semibold uppercase tracking-wider text-on-surface-variant">
+                    Switch Project
+                  </span>
+                  <span className="font-mono text-code-xs text-outline">
+                    {projects.length} {projects.length === 1 ? 'PROJECT' : 'PROJECTS'}
+                  </span>
                 </div>
-                <div className="max-h-48 overflow-y-auto">
+                <div className="max-h-56 overflow-y-auto py-0.5">
                   {projects.map((p) => {
                     const isSelected = p.id === currentProject?.id
+                    const role = getProjectRole(p.id)
                     return (
                       <button
                         key={p.id}
                         type="button"
-                        onClick={() => {
-                          setCurrentProjectId(p.id)
-                          setProjectMenuOpen(false)
-                        }}
-                        className="flex w-full items-center justify-between px-md py-sm text-left text-body-md text-on-surface hover:bg-surface-container-low"
+                        role="menuitemradio"
+                        aria-checked={isSelected}
+                        onClick={() => requestProjectSwitch(p)}
+                        className={`flex w-full items-center justify-between gap-xs px-md py-sm text-left text-body-md transition-colors ${
+                          isSelected
+                            ? 'border-l-2 border-primary bg-primary-fixed/30 font-semibold text-on-surface'
+                            : 'border-l-2 border-transparent text-on-surface hover:bg-surface-container-low'
+                        }`}
                       >
-                        <div className="flex min-w-0 items-center gap-sm">
-                          <span className="font-mono text-code-sm text-on-surface-variant">
-                            [{p.key}]
+                        <div className="flex min-w-0 items-center gap-xs">
+                          <span
+                            className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-code-xs font-bold ${
+                              isSelected
+                                ? 'bg-primary text-on-primary'
+                                : 'bg-surface-container text-on-surface-variant'
+                            }`}
+                          >
+                            {p.key}
                           </span>
                           <span className="truncate">{p.name}</span>
                         </div>
-                        {isSelected && (
-                          <Check size={16} className="text-primary shrink-0" />
-                        )}
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {isSelected ? (
+                            <>
+                              <span className="rounded bg-emerald-500/15 px-1.5 py-0.2 font-mono text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400">
+                                ACTIVE
+                              </span>
+                              <Check size={15} className="text-primary" />
+                            </>
+                          ) : (
+                            role && (
+                              <span
+                                className={`rounded border px-1.5 py-0.2 font-mono text-[10px] font-semibold uppercase ${ROLE_PILL[role].className}`}
+                              >
+                                {ROLE_PILL[role].label}
+                              </span>
+                            )
+                          )}
+                        </div>
                       </button>
                     )
                   })}
@@ -678,6 +795,51 @@ function TopBar() {
           <Avatar name={profile?.full_name} avatarUrl={profile?.avatar_url} size={40} />
         </button>
       </div>
+
+      <ConfirmModal
+        open={!!pendingSwitchProject && !!pendingDestination}
+        onClose={() => setPendingSwitchProject(null)}
+        onConfirm={confirmProjectSwitch}
+        title="Switch Project?"
+        confirmLabel={pendingSwitchProject ? `Switch to [${pendingSwitchProject.key}]` : 'Switch Project'}
+        variant="primary"
+        icon={<ArrowLeftRight size={22} className="text-primary" />}
+        description={
+          pendingSwitchProject && pendingDestination ? (
+            <div className="space-y-sm text-left">
+              <div className="rounded-md border border-outline-variant bg-surface-container-low p-sm space-y-xs">
+                {currentProject && (
+                  <div className="flex items-center justify-between gap-xs text-code-xs text-on-surface-variant">
+                    <span className="font-mono uppercase">From</span>
+                    <span className="truncate font-medium text-on-surface">
+                      [{currentProject.key}] {currentProject.name}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-xs text-body-md">
+                  <span className="font-mono text-code-xs uppercase text-primary font-semibold">To</span>
+                  <span className="flex min-w-0 items-center gap-1.5 font-semibold text-on-surface">
+                    <span className="shrink-0 rounded bg-primary-fixed px-1.5 py-0.2 font-mono text-code-xs font-bold text-on-primary-fixed">
+                      [{pendingSwitchProject.key}]
+                    </span>
+                    <span className="truncate">{pendingSwitchProject.name}</span>
+                    {pendingTargetRole && (
+                      <span
+                        className={`shrink-0 rounded border px-1 py-0.2 font-mono text-[10px] font-semibold uppercase ${ROLE_PILL[pendingTargetRole].className}`}
+                      >
+                        {ROLE_PILL[pendingTargetRole].label}
+                      </span>
+                    )}
+                  </span>
+                </div>
+              </div>
+              <p className="text-body-md text-on-surface-variant">
+                {pendingDestination.transitionHint}
+              </p>
+            </div>
+          ) : null
+        }
+      />
     </header>
   )
 }

@@ -1,3 +1,4 @@
+import { CheckCircle2, X } from 'lucide-react'
 import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
@@ -6,14 +7,21 @@ import type { Project, ProjectRole } from '../lib/database.types'
 import { canReportIssues as roleCanReportIssues } from '../lib/permissions'
 import { useAuth } from './AuthContext'
 
+interface ProjectSwitchNotice {
+  token: number
+  key: string
+  name: string
+}
+
 interface ProjectContextValue {
   projects: Project[]
   currentProject: Project | null
   currentRole: ProjectRole | null
+  getProjectRole: (projectId: string) => ProjectRole | null
   canReportIssues: boolean
   loading: boolean
   error: string | null
-  setCurrentProjectId: (id: string) => void
+  setCurrentProjectId: (id: string, options?: { announce?: boolean }) => void
   refreshProjects: () => Promise<void>
 }
 
@@ -30,7 +38,17 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   )
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [switchNotice, setSwitchNotice] = useState<ProjectSwitchNotice | null>(null)
+  const switchNoticeTimer = useRef<number | null>(null)
   const requestVersion = useRef(0)
+
+  useEffect(() => {
+    return () => {
+      if (switchNoticeTimer.current !== null) {
+        window.clearTimeout(switchNoticeTimer.current)
+      }
+    }
+  }, [])
 
   const refreshProjects = useCallback(async (background = false) => {
     const version = ++requestVersion.current
@@ -113,20 +131,91 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     }
   }, [session?.user.id, refreshProjects])
 
-  const setCurrentProjectId = useCallback((id: string) => {
-    localStorage.setItem(STORAGE_KEY, id)
-    setCurrentProjectIdState(id)
-  }, [])
+  const setCurrentProjectId = useCallback(
+    (id: string, options?: { announce?: boolean }) => {
+      try {
+        localStorage.setItem(STORAGE_KEY, id)
+      } catch {
+        // Ignore storage errors in restricted browsing modes.
+      }
+      setCurrentProjectIdState(id)
+
+      if (options?.announce) {
+        const target = projects.find((p) => p.id === id)
+        if (target) {
+          if (switchNoticeTimer.current !== null) {
+            window.clearTimeout(switchNoticeTimer.current)
+          }
+          setSwitchNotice({ token: Date.now(), key: target.key, name: target.name })
+          switchNoticeTimer.current = window.setTimeout(() => {
+            setSwitchNotice(null)
+            switchNoticeTimer.current = null
+          }, 3500)
+        }
+      }
+    },
+    [projects],
+  )
+
+  const getProjectRole = useCallback(
+    (projectId: string): ProjectRole | null => {
+      if (!session?.user.id || roles?.userId !== session.user.id) return null
+      return roles.byProject[projectId] ?? null
+    },
+    [roles, session],
+  )
 
   const currentProject = projects.find((p) => p.id === currentProjectId) ?? null
-  const currentRole = currentProject && roles?.userId === session?.user.id
-    ? roles?.byProject[currentProject.id] ?? null : null
+  const currentRole = currentProject ? getProjectRole(currentProject.id) : null
 
   return (
     <ProjectContext.Provider
-      value={{ projects, currentProject, currentRole, canReportIssues: roleCanReportIssues(currentRole), loading, error, setCurrentProjectId, refreshProjects }}
+      value={{
+        projects,
+        currentProject,
+        currentRole,
+        getProjectRole,
+        canReportIssues: roleCanReportIssues(currentRole),
+        loading,
+        error,
+        setCurrentProjectId,
+        refreshProjects,
+      }}
     >
       {children}
+      {switchNotice && (
+        <div
+          key={switchNotice.token}
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-50 flex max-w-sm items-center gap-sm rounded-lg border border-primary/30 bg-surface-container-lowest px-md py-sm shadow-2xl animate-in fade-in-0 slide-in-from-bottom-2 duration-200"
+        >
+          <CheckCircle2 size={18} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <div className="min-w-0 flex-1">
+            <p className="text-label-md font-semibold text-on-surface-variant">Switched active project</p>
+            <p className="flex items-center gap-1.5 truncate text-body-md font-semibold text-on-surface">
+              <span className="shrink-0 rounded bg-primary-fixed px-1.5 py-0.2 font-mono text-code-xs font-bold text-on-primary-fixed">
+                [{switchNotice.key}]
+              </span>
+              <span className="truncate">{switchNotice.name}</span>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (switchNoticeTimer.current !== null) {
+                window.clearTimeout(switchNoticeTimer.current)
+                switchNoticeTimer.current = null
+              }
+              setSwitchNotice(null)
+            }}
+            aria-label="Dismiss notification"
+            className="rounded p-1 text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
     </ProjectContext.Provider>
   )
 }
