@@ -22,7 +22,7 @@ export function validateBrowserUrl(rawUrl) {
 }
 
 /**
- * Open a URL in the system's default browser without invoking a command shell.
+ * Open a URL in the system's default browser without interpolating the URL into a shell command.
  * Fails safely without throwing unhandled exceptions.
  */
 export function openBrowser(url) {
@@ -35,10 +35,28 @@ export function openBrowser(url) {
 
   const platform = process.platform
   if (platform === 'win32') {
-    // explorer.exe delegates to ShellExecute without cmd.exe metacharacter parsing
-    execFile('explorer.exe', [safeUrl], { windowsHide: true }, () => {
-      // Best-effort launch
-    })
+    // Pass the validated URL via an environment variable so neither cmd.exe nor
+    // PowerShell ever parses URL metacharacters (&, %, etc.), then open via ShellExecute.
+    execFile(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-WindowStyle',
+        'Hidden',
+        '-Command',
+        'Start-Process -FilePath $env:TRACKQA_OPEN_URL',
+      ],
+      {
+        windowsHide: true,
+        env: { ...process.env, TRACKQA_OPEN_URL: safeUrl },
+      },
+      err => {
+        if (err) {
+          execFile('rundll32.exe', ['url.dll,FileProtocolHandler', safeUrl], { windowsHide: true }, () => {})
+        }
+      },
+    )
   } else if (platform === 'darwin') {
     execFile('open', [safeUrl], () => {
       // Best-effort launch

@@ -31,7 +31,7 @@ async function main() {
       process.exit(0)
     }
     if (arg === '--version' || arg === '-v') {
-      console.log('trackqa v0.2.3')
+      console.log('trackqa v0.2.4')
       process.exit(0)
     }
     if (arg === '--project' && i + 1 < args.length) {
