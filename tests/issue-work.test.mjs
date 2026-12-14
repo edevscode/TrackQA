@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { issueLifecycle, matchesLifecycle, workGroup, workGroupOrder, issueTotals } from '../src/lib/issueWork.ts'
+import { issueLifecycle, matchesLifecycle, workGroup, workGroupOrder, issueTotals, completionPercent, nextActionHint } from '../src/lib/issueWork.ts'
 
 const issue = { assignee_id: 'dev', reporter_id: 'qa', status: 'OPEN' }
 test('Active includes every unfinished state, including QA passed; only DONE is completed', () => {
@@ -52,4 +52,23 @@ test('dashboard totals include passed and failed issues exactly once', () => {
   assert.deepEqual(issueTotals(null), { active: 0, completed: 0, all: 0 })
   assert.deepEqual(issueTotals({ open_issues: 1, in_progress_issues: 2, for_testing_issues: 3, failed_issues: 4, passed_issues: 5, done_issues: 6 }),
     { active: 15, completed: 6, all: 21 })
+})
+
+test('completionPercent computes rounded completion ratio safely including zero-issue projects', () => {
+  assert.equal(completionPercent(null), 0)
+  assert.equal(completionPercent({ open_issues: 0, in_progress_issues: 0, for_testing_issues: 0, failed_issues: 0, passed_issues: 0, done_issues: 0 }), 0)
+  assert.equal(completionPercent({ open_issues: 1, in_progress_issues: 1, for_testing_issues: 0, failed_issues: 0, passed_issues: 0, done_issues: 2 }), 50)
+  assert.equal(completionPercent({ open_issues: 0, in_progress_issues: 0, for_testing_issues: 0, failed_issues: 0, passed_issues: 0, done_issues: 4 }), 100)
+})
+
+test('nextActionHint returns exact role-aware action cues without requiring the user to open the ticket', () => {
+  assert.deepEqual(nextActionHint({ ...issue, status: 'OPEN' }, 'dev', 'DEVELOPER'), { label: 'Start dev', tone: 'action' })
+  assert.deepEqual(nextActionHint({ ...issue, status: 'FAILED' }, 'dev', 'DEVELOPER'), { label: 'Fix QA failure', tone: 'urgent' })
+  assert.deepEqual(nextActionHint({ ...issue, status: 'IN_PROGRESS' }, 'dev', 'DEVELOPER'), { label: 'Submit for QA', tone: 'progress' })
+  assert.deepEqual(nextActionHint({ ...issue, status: 'FOR_TESTING' }, 'dev', 'DEVELOPER'), { label: 'Waiting for QA', tone: 'waiting' })
+  assert.deepEqual(nextActionHint({ ...issue, status: 'FOR_TESTING' }, 'qa', 'QA'), { label: 'Verify in QA', tone: 'action' })
+  assert.deepEqual(nextActionHint({ ...issue, status: 'PASSED' }, 'qa', 'QA'), { label: 'Close ticket', tone: 'action' })
+  assert.deepEqual(nextActionHint({ ...issue, status: 'PASSED' }, 'dev', 'DEVELOPER'), { label: 'Ready to close', tone: 'waiting' })
+  assert.deepEqual(nextActionHint({ ...issue, assignee_id: null, status: 'OPEN' }, 'qa', 'QA'), { label: 'Assign developer', tone: 'action' })
+  assert.deepEqual(nextActionHint({ ...issue, status: 'DONE' }, 'dev', 'DEVELOPER'), { label: 'Completed', tone: 'done' })
 })

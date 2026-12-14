@@ -247,12 +247,12 @@ function Issues() {
           <LoadError message={loadError} onRetry={() => void loadIssues(true)} />
           {/* Header Bar */}
           <div className="mb-md flex flex-col gap-sm sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="flex items-center gap-xs">
-                <span className="rounded bg-primary-fixed px-xs py-0.5 font-mono text-code-xs font-bold text-on-primary-fixed uppercase tracking-wider">
-                  [{currentProject?.key ?? 'QA'}]
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-xs min-w-0">
+                <span className="shrink-0 rounded bg-primary-fixed px-xs py-0.5 font-mono text-code-xs font-semibold text-on-primary-fixed">
+                  {currentProject?.key ?? 'QA'}
                 </span>
-                <h1 className="text-headline-xl font-bold tracking-tight text-on-surface">
+                <h1 className="truncate text-headline-lg font-bold tracking-tight text-on-surface xl:text-headline-xl">
                   Issue Backlog
                 </h1>
               </div>
@@ -261,28 +261,30 @@ function Issues() {
               </p>
             </div>
 
-            <div className="flex items-center gap-xs sm:gap-sm">
+            <div className="flex shrink-0 items-center gap-xs sm:gap-sm">
               <button
                 type="button"
                 onClick={() => loadIssues(true)}
                 disabled={refreshing}
                 title="Refresh issues list"
                 aria-label="Refresh issues list"
-                className="flex h-9 w-9 items-center justify-center rounded-md border border-outline-variant bg-surface-container-lowest text-on-surface-variant transition-colors hover:border-outline hover:bg-surface-container hover:text-primary active:scale-95 disabled:opacity-50"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-outline-variant bg-surface-container-lowest text-on-surface-variant transition-colors hover:border-outline hover:bg-surface-container hover:text-primary active:scale-95 disabled:opacity-50"
               >
                 <RefreshCw
                   size={16}
                   className={refreshing ? 'animate-spin text-primary' : ''}
                 />
               </button>
-              {canReportIssues && <button
-                type="button"
-                onClick={() => navigate('/issues/new')}
-                className="inline-flex items-center gap-xs rounded-md bg-primary px-md py-sm text-body-md font-semibold text-on-primary hover:bg-primary-container transition-colors"
-              >
-                <Plus size={16} />
-                <span>Report Issue</span>
-              </button>}
+              {canReportIssues && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/issues/new')}
+                  className="inline-flex h-9 shrink-0 items-center gap-xs whitespace-nowrap rounded-md bg-primary px-md text-body-md font-semibold text-on-primary hover:bg-primary-container transition-colors lg:hidden"
+                >
+                  <Plus size={16} className="shrink-0" />
+                  <span>Report Issue</span>
+                </button>
+              )}
             </div>
           </div>
 

@@ -46,3 +46,55 @@ export function issueTotals(stats: ProjectDashboardStats | null) {
   const completed = stats?.done_issues ?? 0
   return { active, completed, all: active + completed }
 }
+
+export function completionPercent(stats: ProjectDashboardStats | null): number {
+  const { completed, all } = issueTotals(stats)
+  return all === 0 ? 0 : Math.round((completed / all) * 100)
+}
+
+export type ActionHintTone = 'urgent' | 'action' | 'progress' | 'waiting' | 'done'
+
+export interface NextActionHint {
+  label: string
+  tone: ActionHintTone
+}
+
+/**
+ * Returns a plain-language 2–3 word cue telling the current user their exact
+ * next move (or waiting/completed status) without having to open the issue.
+ */
+export function nextActionHint(
+  issue: Responsibility,
+  userId: string,
+  role: ProjectRole | null,
+): NextActionHint {
+  if (issue.status === 'DONE') {
+    return { label: 'Completed', tone: 'done' }
+  }
+  const reporter = issue.reporter_id === userId
+  const developer = issue.assignee_id === userId && canDevelopIssues(role)
+
+  if (issue.status === 'FAILED') {
+    if (developer) return { label: 'Fix QA failure', tone: 'urgent' }
+    if (reporter && !issue.assignee_id) return { label: 'Assign developer', tone: 'urgent' }
+    return { label: 'Waiting for fix', tone: 'waiting' }
+  }
+  if (issue.status === 'OPEN') {
+    if (developer) return { label: 'Start dev', tone: 'action' }
+    if (reporter && !issue.assignee_id) return { label: 'Assign developer', tone: 'action' }
+    return { label: 'Waiting to start', tone: 'waiting' }
+  }
+  if (issue.status === 'IN_PROGRESS') {
+    if (developer) return { label: 'Submit for QA', tone: 'progress' }
+    return { label: 'In development', tone: 'waiting' }
+  }
+  if (issue.status === 'FOR_TESTING') {
+    if (reporter) return { label: 'Verify in QA', tone: 'action' }
+    return { label: 'Waiting for QA', tone: 'waiting' }
+  }
+  // PASSED
+  if (reporter || (developer && role === 'OWNER')) {
+    return { label: 'Close ticket', tone: 'action' }
+  }
+  return { label: 'Ready to close', tone: 'waiting' }
+}

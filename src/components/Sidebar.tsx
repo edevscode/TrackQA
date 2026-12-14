@@ -21,15 +21,15 @@ import type { ProjectRole } from '../lib/database.types'
 
 const ROLE_LABEL: Record<ProjectRole, { label: string; className: string }> = {
   OWNER: {
-    label: 'OWNER',
-    className: 'border-primary/30 bg-primary-fixed/40 text-primary',
+    label: 'Owner',
+    className: 'border-primary/25 bg-primary-fixed/50 text-primary',
   },
   QA: {
     label: 'QA',
-    className: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400',
+    className: 'border-amber-600/25 bg-amber-500/10 text-amber-800',
   },
   DEVELOPER: {
-    label: 'DEV',
+    label: 'Dev',
     className: 'border-outline-variant bg-surface-container text-on-surface-variant',
   },
 }
@@ -103,27 +103,27 @@ function Sidebar() {
             {collapsed ? (
               <div
                 title={`Active project: [${currentProject.key}] ${currentProject.name}${currentRole ? ` (${ROLE_LABEL[currentRole].label})` : ''}`}
-                className="mx-auto flex h-9 w-10 items-center justify-center rounded-md border border-primary/30 bg-primary-fixed/40 font-mono text-[10px] font-bold text-primary"
+                className="mx-auto flex h-9 w-10 items-center justify-center rounded-md border border-primary/30 bg-primary-fixed/50 font-mono text-code-xs font-semibold text-primary"
               >
-                {currentProject.key.slice(0, 4)}
+                {currentProject.key.slice(0, 3)}
               </div>
             ) : (
-              <div className="rounded-lg border border-outline-variant bg-surface-container-low p-xs">
+              <div className="rounded-lg border border-outline-variant bg-surface-container-low p-sm">
                 <div className="flex items-center justify-between gap-xs">
-                  <span className="flex items-center gap-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">
-                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    Active Project
+                  <span className="flex items-center gap-1.5 text-label-md font-medium text-on-surface-variant">
+                    <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-500" />
+                    Active project
                   </span>
                   {currentRole && (
                     <span
-                      className={`rounded border px-1 py-0.2 font-mono text-[10px] font-semibold uppercase ${ROLE_LABEL[currentRole].className}`}
+                      className={`rounded border px-1.5 py-0.5 text-label-md font-semibold leading-none ${ROLE_LABEL[currentRole].className}`}
                     >
                       {ROLE_LABEL[currentRole].label}
                     </span>
                   )}
                 </div>
-                <div className="mt-1 flex items-center gap-1.5 min-w-0">
-                  <span className="shrink-0 rounded bg-primary-fixed px-1.5 py-0.2 font-mono text-code-xs font-bold text-on-primary-fixed">
+                <div className="mt-xs flex items-center gap-1.5 min-w-0">
+                  <span className="shrink-0 rounded bg-primary-fixed px-1.5 py-0.5 font-mono text-code-xs font-semibold text-on-primary-fixed">
                     {currentProject.key}
                   </span>
                   <span
@@ -170,7 +170,7 @@ function Sidebar() {
                     : 'gap-sm px-sm py-2 text-body-md'
                 } ${
                   isActive
-                    ? 'bg-primary text-on-primary font-semibold shadow-2xs'
+                    ? 'bg-primary-fixed/75 text-primary font-semibold'
                     : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'
                 }`
               }

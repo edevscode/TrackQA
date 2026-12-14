@@ -32,15 +32,15 @@ import type { IssuePriority, IssueStatus, Project, ProjectRole } from '../lib/da
 
 const ROLE_PILL: Record<ProjectRole, { label: string; className: string }> = {
   OWNER: {
-    label: 'OWNER',
-    className: 'border-primary/30 bg-primary-fixed/40 text-primary',
+    label: 'Owner',
+    className: 'border-primary/25 bg-primary-fixed/50 text-primary',
   },
   QA: {
     label: 'QA',
-    className: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400',
+    className: 'border-amber-600/25 bg-amber-500/10 text-amber-800',
   },
   DEVELOPER: {
-    label: 'DEV',
+    label: 'Dev',
     className: 'border-outline-variant bg-surface-container text-on-surface-variant',
   },
 }
@@ -420,10 +420,10 @@ function TopBar() {
               </button>
             ) : (
               <div className="hidden items-center gap-1 font-mono sm:flex shrink-0 select-none pointer-events-none">
-                <kbd className="rounded border border-outline-variant/80 bg-surface-container-lowest px-1.5 py-0.5 text-[11px] font-semibold text-on-surface-variant shadow-2xs">
+                <kbd className="rounded border border-outline-variant/80 bg-surface-container-lowest px-1.5 py-0.5 text-label-md font-medium text-on-surface-variant shadow-2xs">
                   {modKey}
                 </kbd>
-                <kbd className="rounded border border-outline-variant/80 bg-surface-container-lowest px-1.5 py-0.5 text-[11px] font-semibold text-on-surface-variant shadow-2xs">
+                <kbd className="rounded border border-outline-variant/80 bg-surface-container-lowest px-1.5 py-0.5 text-label-md font-medium text-on-surface-variant shadow-2xs">
                   K
                 </kbd>
               </div>
@@ -593,7 +593,7 @@ function TopBar() {
                     <p className="text-body-md font-medium text-on-surface">
                       No results for &ldquo;{searchQuery}&rdquo;
                     </p>
-                    <p className="text-code-xs text-on-surface-variant">
+                    <p className="mt-1 text-body-md text-on-surface-variant">
                       Try searching by issue number, defect title, or page name.
                     </p>
                   </div>
@@ -657,7 +657,7 @@ function TopBar() {
             </span>
             {currentRole && (
               <span
-                className={`hidden shrink-0 rounded border px-1.5 py-0.2 font-mono text-[10px] font-semibold uppercase xl:inline-block ${ROLE_PILL[currentRole].className}`}
+                className={`hidden shrink-0 rounded border px-1.5 py-0.5 text-label-md font-semibold leading-none xl:inline-block ${ROLE_PILL[currentRole].className}`}
               >
                 {ROLE_PILL[currentRole].label}
               </span>
@@ -684,14 +684,14 @@ function TopBar() {
                 className="absolute right-0 top-full z-50 mt-xs w-72 rounded-lg border border-outline-variant bg-surface-container-lowest py-xs shadow-xl"
               >
                 <div className="flex items-center justify-between border-b border-outline-variant px-md py-xs">
-                  <span className="text-label-md font-semibold uppercase tracking-wider text-on-surface-variant">
-                    Switch Project
+                  <span className="text-label-md font-semibold text-on-surface-variant">
+                    Switch project
                   </span>
-                  <span className="font-mono text-code-xs text-outline">
-                    {projects.length} {projects.length === 1 ? 'PROJECT' : 'PROJECTS'}
+                  <span className="font-mono text-label-md text-on-surface-variant">
+                    {projects.length} {projects.length === 1 ? 'project' : 'projects'}
                   </span>
                 </div>
-                <div className="max-h-56 overflow-y-auto py-0.5">
+                <div className="max-h-56 space-y-0.5 overflow-y-auto p-xs">
                   {projects.map((p) => {
                     const isSelected = p.id === currentProject?.id
                     const role = getProjectRole(p.id)
@@ -702,10 +702,10 @@ function TopBar() {
                         role="menuitemradio"
                         aria-checked={isSelected}
                         onClick={() => requestProjectSwitch(p)}
-                        className={`flex w-full items-center justify-between gap-xs px-md py-sm text-left text-body-md transition-colors ${
+                        className={`flex w-full items-center justify-between gap-xs rounded-md px-sm py-sm text-left text-body-md transition-colors ${
                           isSelected
-                            ? 'border-l-2 border-primary bg-primary-fixed/30 font-semibold text-on-surface'
-                            : 'border-l-2 border-transparent text-on-surface hover:bg-surface-container-low'
+                            ? 'bg-primary-fixed/35 font-semibold text-on-surface'
+                            : 'text-on-surface hover:bg-surface-container-low'
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-xs">
@@ -723,15 +723,15 @@ function TopBar() {
                         <div className="flex shrink-0 items-center gap-1.5">
                           {isSelected ? (
                             <>
-                              <span className="rounded bg-emerald-500/15 px-1.5 py-0.2 font-mono text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400">
-                                ACTIVE
+                              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-label-md font-semibold leading-none text-emerald-800">
+                                Active
                               </span>
                               <Check size={15} className="text-primary" />
                             </>
                           ) : (
                             role && (
                               <span
-                                className={`rounded border px-1.5 py-0.2 font-mono text-[10px] font-semibold uppercase ${ROLE_PILL[role].className}`}
+                                className={`rounded border px-1.5 py-0.5 text-label-md font-semibold leading-none ${ROLE_PILL[role].className}`}
                               >
                                 {ROLE_PILL[role].label}
                               </span>
@@ -809,23 +809,23 @@ function TopBar() {
             <div className="space-y-sm text-left">
               <div className="rounded-md border border-outline-variant bg-surface-container-low p-sm space-y-xs">
                 {currentProject && (
-                  <div className="flex items-center justify-between gap-xs text-code-xs text-on-surface-variant">
-                    <span className="font-mono uppercase">From</span>
+                  <div className="flex items-center justify-between gap-xs text-label-md text-on-surface-variant">
+                    <span className="font-medium">From</span>
                     <span className="truncate font-medium text-on-surface">
                       [{currentProject.key}] {currentProject.name}
                     </span>
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-xs text-body-md">
-                  <span className="font-mono text-code-xs uppercase text-primary font-semibold">To</span>
+                  <span className="text-label-md font-semibold text-primary">To</span>
                   <span className="flex min-w-0 items-center gap-1.5 font-semibold text-on-surface">
-                    <span className="shrink-0 rounded bg-primary-fixed px-1.5 py-0.2 font-mono text-code-xs font-bold text-on-primary-fixed">
+                    <span className="shrink-0 rounded bg-primary-fixed px-1.5 py-0.5 font-mono text-code-xs font-semibold text-on-primary-fixed">
                       [{pendingSwitchProject.key}]
                     </span>
                     <span className="truncate">{pendingSwitchProject.name}</span>
                     {pendingTargetRole && (
                       <span
-                        className={`shrink-0 rounded border px-1 py-0.2 font-mono text-[10px] font-semibold uppercase ${ROLE_PILL[pendingTargetRole].className}`}
+                        className={`shrink-0 rounded border px-1.5 py-0.5 text-label-md font-semibold leading-none ${ROLE_PILL[pendingTargetRole].className}`}
                       >
                         {ROLE_PILL[pendingTargetRole].label}
                       </span>

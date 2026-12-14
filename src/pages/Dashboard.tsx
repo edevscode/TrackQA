@@ -1,11 +1,18 @@
 import DeadlineOverview from '../components/DeadlineOverview'
 import IssueWorkOverview from '../components/IssueWorkOverview'
-import { workGroup, workGroups, workGroupOrder } from '../lib/issueWork'
+import {
+  issueStatusLabels,
+  nextActionHint,
+  workGroup,
+  workGroupOrder,
+  type ActionHintTone,
+} from '../lib/issueWork'
 import { useDeadlineClock } from '../hooks/useDeadlineClock'
 import LoadError from '../components/LoadError'
 import {
   ArrowRight,
   Calendar,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   ChevronsUp,
@@ -14,6 +21,7 @@ import {
   Equal,
   Plus,
   RefreshCw,
+  Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -41,35 +49,43 @@ const statusTone: Record<
   { label: string; badge: string; dot: string }
 > = {
   OPEN: {
-    label: 'Open',
-    badge: 'bg-surface-container border border-outline-variant text-on-surface-variant',
+    label: issueStatusLabels.OPEN,
+    badge: 'bg-surface-container-low border border-outline-variant text-on-surface-variant',
     dot: 'bg-slate-400',
   },
   IN_PROGRESS: {
-    label: 'In Progress',
-    badge: 'bg-sky-50 border border-sky-200 text-sky-800',
+    label: issueStatusLabels.IN_PROGRESS,
+    badge: 'bg-sky-500/10 border border-sky-600/30 text-sky-900',
     dot: 'bg-sky-500',
   },
   FOR_TESTING: {
-    label: 'For Testing',
-    badge: 'bg-indigo-50 border border-indigo-200 text-indigo-900 font-semibold',
-    dot: 'bg-indigo-600',
+    label: issueStatusLabels.FOR_TESTING,
+    badge: 'bg-indigo-500/10 border border-indigo-600/30 text-indigo-900 font-semibold',
+    dot: 'bg-indigo-500',
   },
   PASSED: {
-    label: 'Passed',
-    badge: 'bg-emerald-50 border border-emerald-200 text-emerald-800',
-    dot: 'bg-emerald-600',
+    label: issueStatusLabels.PASSED,
+    badge: 'bg-emerald-500/10 border border-emerald-600/30 text-emerald-900',
+    dot: 'bg-emerald-500',
   },
   FAILED: {
-    label: 'Failed',
-    badge: 'bg-rose-50 border border-rose-200 text-rose-800 font-semibold',
-    dot: 'bg-rose-600',
+    label: issueStatusLabels.FAILED,
+    badge: 'bg-rose-500/10 border border-rose-600/30 text-rose-900 font-semibold',
+    dot: 'bg-rose-500',
   },
   DONE: {
-    label: 'Done',
-    badge: 'bg-surface-container border border-outline-variant text-on-surface-variant',
-    dot: 'bg-slate-500',
+    label: issueStatusLabels.DONE,
+    badge: 'bg-emerald-500/10 border border-emerald-600/25 text-emerald-900',
+    dot: 'bg-emerald-600',
   },
+}
+
+const actionToneClass: Record<ActionHintTone, string> = {
+  urgent: 'border-rose-600/35 bg-rose-500/12 text-rose-900 font-semibold',
+  action: 'border-primary/25 bg-primary-fixed text-on-primary-fixed font-semibold',
+  progress: 'border-sky-600/30 bg-sky-500/10 text-sky-900 font-medium',
+  waiting: 'border-outline-variant bg-surface-container text-on-surface-variant font-medium',
+  done: 'border-emerald-600/25 bg-emerald-500/10 text-emerald-900 font-medium',
 }
 
 const priorityConfig: Record<
@@ -167,6 +183,9 @@ function Dashboard() {
   }).format(new Date())
 
   const personalTasks = [...myTasks].sort((a, b) => workGroupOrder(a, user?.id ?? '', currentRole) - workGroupOrder(b, user?.id ?? '', currentRole))
+  const actionRequiredCount = personalTasks.filter(
+    (task) => workGroup(task, user?.id ?? '', currentRole) === 'action',
+  ).length
 
   return (
     <div className="flex min-h-screen bg-surface">
@@ -178,13 +197,16 @@ function Dashboard() {
         <main className="flex-1 px-md py-md lg:px-lg lg:py-lg">
           <LoadError message={loadError} onRetry={() => void loadData(true)} />
           {/* Workbench Header Strip */}
-          <div className="mb-lg flex flex-col gap-md sm:flex-row sm:items-center sm:justify-between border-b border-outline-variant pb-md">
-            <div>
-              <div className="flex items-center gap-xs">
-                <span className="rounded bg-primary-fixed px-xs py-0.5 font-mono text-code-xs font-bold text-on-primary-fixed uppercase tracking-wider">
-                  [{currentProject?.key ?? 'QA'}]
+          <div className="mb-lg flex flex-col gap-sm border-b border-outline-variant pb-md lg:flex-row lg:items-start lg:justify-between lg:gap-md">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start gap-sm min-w-0">
+                <span className="mt-1 shrink-0 rounded bg-primary-fixed px-xs py-0.5 font-mono text-code-xs font-semibold text-on-primary-fixed">
+                  {currentProject?.key ?? 'QA'}
                 </span>
-                <h1 className="text-headline-xl font-bold tracking-tight text-on-surface">
+                <h1
+                  title={currentProject?.name ?? 'Quality Assurance Workbench'}
+                  className="min-w-0 flex-1 line-clamp-2 text-headline-lg font-bold tracking-tight text-on-surface xl:text-headline-xl"
+                >
                   {currentProject?.name ?? 'Quality Assurance Workbench'}
                 </h1>
               </div>
@@ -193,9 +215,9 @@ function Dashboard() {
               </p>
             </div>
 
-            <div className="flex items-center gap-xs sm:gap-sm">
-              <div className="hidden items-center gap-xs rounded-md border border-outline-variant bg-surface-container-low px-md py-xs text-body-md text-on-surface-variant md:flex">
-                <Calendar size={16} className="text-outline" />
+            <div className="flex shrink-0 items-center gap-xs sm:gap-sm">
+              <div className="hidden h-9 items-center gap-xs whitespace-nowrap rounded-md border border-outline-variant bg-surface-container-low px-sm text-body-md text-on-surface-variant xl:flex">
+                <Calendar size={15} className="shrink-0 text-on-surface-variant" />
                 <span>{today}</span>
               </div>
               <button
@@ -204,20 +226,22 @@ function Dashboard() {
                 disabled={refreshing}
                 title="Refresh sync data"
                 aria-label="Refresh dashboard data"
-                className="flex h-9 w-9 items-center justify-center rounded-md border border-outline-variant bg-surface-container-lowest text-on-surface-variant transition-colors hover:border-outline hover:bg-surface-container hover:text-primary active:scale-95 disabled:opacity-50"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-outline-variant bg-surface-container-lowest text-on-surface-variant transition-colors hover:border-outline hover:bg-surface-container hover:text-primary active:scale-95 disabled:opacity-50"
               >
                 <RefreshCw
                   size={16}
                   className={refreshing ? 'animate-spin text-primary' : ''}
                 />
               </button>
-              {canReportIssues && <Link
-                to="/issues/new"
-                className="inline-flex items-center gap-xs rounded-md bg-primary px-md py-sm text-body-md font-semibold text-on-primary hover:bg-primary-container transition-colors"
-              >
-                <Plus size={16} />
-                <span>New Issue</span>
-              </Link>}
+              {canReportIssues && (
+                <Link
+                  to="/issues/new"
+                  className="inline-flex h-9 shrink-0 items-center gap-xs whitespace-nowrap rounded-md bg-primary px-md text-body-md font-semibold text-on-primary hover:bg-primary-container transition-colors lg:hidden"
+                >
+                  <Plus size={16} className="shrink-0" />
+                  <span>New Issue</span>
+                </Link>
+              )}
             </div>
           </div>
 
@@ -227,8 +251,8 @@ function Dashboard() {
             </div>
           ) : (
             <>
-              <DeadlineOverview stats={stats} />
               <IssueWorkOverview stats={stats} unassignedCount={unassignedCount} owner={currentRole === 'OWNER'} />
+              <DeadlineOverview stats={stats} />
 
               {/* Two-Column Workbench Canvas */}
               <div className="grid grid-cols-1 gap-lg lg:grid-cols-12">
@@ -320,7 +344,9 @@ function Dashboard() {
                                 return (
                                   <tr
                                     key={issue.id}
-                                    className="group transition-colors hover:bg-surface-container-low"
+                                    className={`group transition-colors hover:bg-surface-container-low ${
+                                      issue.status === 'FAILED' ? 'bg-rose-500/5' : ''
+                                    }`}
                                   >
                                     <td className="whitespace-nowrap px-lg py-md">
                                       <Link
@@ -378,22 +404,32 @@ function Dashboard() {
                   </div>
                 </div>
 
-                {/* Right Column: Operator Tasks & QA Shortcuts */}
+                {/* Right Column: Your Next Actions */}
                 <div className="flex flex-col gap-lg lg:col-span-4 min-w-0">
-                  {/* Assigned to Me Panel */}
-                  <div className="rounded-lg border border-outline-variant bg-surface-container-lowest">
-                    <div className="flex items-center justify-between border-b border-outline-variant px-lg py-md">
-                      <div className="flex items-center gap-xs">
-                        <h3 className="text-headline-md font-semibold text-on-surface">
-                          My Active Work
+                  <div className="overflow-hidden rounded-lg border border-outline-variant bg-surface-container-lowest">
+                    <div className="flex items-center justify-between gap-sm border-b border-outline-variant px-md py-md">
+                      <div className="flex items-center gap-xs min-w-0">
+                        {actionRequiredCount > 0 ? (
+                          <Zap size={16} className="shrink-0 text-amber-700" />
+                        ) : (
+                          <CheckCircle2 size={16} className="shrink-0 text-emerald-700" />
+                        )}
+                        <h3 className="truncate text-headline-md font-semibold text-on-surface">
+                          Your Next Actions
                         </h3>
-                        <span className="rounded bg-surface-container px-sm py-[2px] font-mono text-code-xs font-semibold text-on-surface-variant">
-                          {myTasks.length}
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-label-md font-semibold leading-none ${
+                            actionRequiredCount > 0
+                              ? 'bg-amber-500/15 text-amber-900'
+                              : 'bg-surface-container text-on-surface-variant'
+                          }`}
+                        >
+                          {actionRequiredCount > 0 ? `${actionRequiredCount} now` : myTasks.length}
                         </span>
                       </div>
                       <Link
                         to="/my-tasks"
-                        className="text-body-md font-semibold text-primary hover:underline"
+                        className="shrink-0 text-body-md font-semibold text-primary hover:underline"
                       >
                         View All
                       </Link>
@@ -401,42 +437,73 @@ function Dashboard() {
 
                     {myTasks.length === 0 ? (
                       <div className="p-lg text-center">
-                        <p className="text-body-md text-on-surface-variant">
-                          No active assigned or reported issues.
+                        <CheckCircle2 size={24} className="mx-auto mb-xs text-emerald-700" />
+                        <p className="text-body-md font-semibold text-on-surface">All caught up</p>
+                        <p className="mt-1 text-body-md text-on-surface-variant">
+                          No active assigned or reported issues in this project.
                         </p>
                       </div>
                     ) : (
                       <div className="divide-y divide-outline-variant">
-                        {personalTasks.slice(0, 5).map((task) => (
-                          <Link
-                            key={task.id}
-                            to={`/issues/${task.id}`}
-                            className="group flex items-start justify-between gap-sm p-md transition-colors hover:bg-surface-container-low"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <span className="font-mono text-code-xs font-semibold text-primary">
-                                {currentProject?.key}-{task.issue_number}
-                              </span>
-                              <p className="truncate text-body-md font-medium text-on-surface transition-colors group-hover:text-primary">
-                                {task.title}
-                              </p>
-                              <div className="mt-xs flex items-center gap-xs text-label-md text-on-surface-variant">
-                                <Clock size={12} />
-                                <span>{timeAgo(task.updated_at)}</span>
+                        {personalTasks.slice(0, 6).map((task) => {
+                          const group = workGroup(task, user?.id ?? '', currentRole)
+                          const hint = nextActionHint(task, user?.id ?? '', currentRole)
+                          const dotClass =
+                            hint.tone === 'urgent'
+                              ? 'bg-rose-500'
+                              : group === 'action'
+                                ? 'bg-amber-500'
+                                : group === 'progress'
+                                  ? 'bg-sky-500'
+                                  : 'bg-slate-400'
+                          const rowTone =
+                            hint.tone === 'urgent'
+                              ? 'bg-rose-500/[0.03]'
+                              : group === 'waiting'
+                                ? 'bg-surface-container-low/60'
+                                : ''
+
+                          return (
+                            <Link
+                              key={task.id}
+                              to={`/issues/${task.id}`}
+                              className={`group flex items-start justify-between gap-sm p-md transition-colors hover:bg-surface-container-low ${rowTone}`}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-xs">
+                                  <span
+                                    aria-hidden="true"
+                                    className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`}
+                                  />
+                                  <span className="font-mono text-code-xs font-semibold text-primary">
+                                    {currentProject?.key}-{task.issue_number}
+                                  </span>
+                                  <span className="inline-flex items-center gap-1 text-label-md text-on-surface-variant">
+                                    <Clock size={12} />
+                                    {timeAgo(task.updated_at)}
+                                  </span>
+                                </div>
+                                <p className="mt-1 truncate text-body-md font-semibold text-on-surface transition-colors group-hover:text-primary">
+                                  {task.title}
+                                </p>
+                                <div className="mt-1.5 flex items-center gap-xs">
+                                  <span
+                                    className={`inline-flex items-center rounded border px-sm py-0.5 text-label-md ${actionToneClass[hint.tone]}`}
+                                  >
+                                    {hint.label}
+                                  </span>
+                                </div>
                               </div>
-                              <span className="text-label-md text-on-surface-variant">{workGroups.find((group) => group.key === workGroup(task, user?.id ?? '', currentRole))?.label}</span>
-                            </div>
-                            <ChevronRight
-                              size={16}
-                              className="mt-1 shrink-0 text-outline transition-all group-hover:translate-x-0.5 group-hover:text-primary"
-                            />
-                          </Link>
-                        ))}
+                              <ChevronRight
+                                size={16}
+                                className="mt-1 shrink-0 text-on-surface-variant transition-all group-hover:translate-x-0.5 group-hover:text-primary"
+                              />
+                            </Link>
+                          )
+                        })}
                       </div>
                     )}
-
                   </div>
-
                 </div>
               </div>
             </>

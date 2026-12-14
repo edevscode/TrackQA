@@ -188,13 +188,13 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           key={switchNotice.token}
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 flex max-w-sm items-center gap-sm rounded-lg border border-primary/30 bg-surface-container-lowest px-md py-sm shadow-2xl animate-in fade-in-0 slide-in-from-bottom-2 duration-200"
+          className="fixed bottom-5 right-5 z-50 flex w-[min(360px,calc(100vw-2rem))] items-center gap-sm rounded-lg border border-outline-variant bg-surface-container-lowest px-md py-sm shadow-2xl"
         >
-          <CheckCircle2 size={18} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <CheckCircle2 size={20} className="shrink-0 text-emerald-700" />
           <div className="min-w-0 flex-1">
-            <p className="text-label-md font-semibold text-on-surface-variant">Switched active project</p>
-            <p className="flex items-center gap-1.5 truncate text-body-md font-semibold text-on-surface">
-              <span className="shrink-0 rounded bg-primary-fixed px-1.5 py-0.2 font-mono text-code-xs font-bold text-on-primary-fixed">
+            <p className="text-label-md font-medium text-on-surface-variant">Switched active project</p>
+            <p className="mt-0.5 flex items-center gap-1.5 text-body-md font-semibold text-on-surface">
+              <span className="shrink-0 rounded bg-primary-fixed px-1.5 py-0.5 font-mono text-code-xs font-semibold text-on-primary-fixed">
                 [{switchNotice.key}]
               </span>
               <span className="truncate">{switchNotice.name}</span>
@@ -210,9 +210,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
               setSwitchNotice(null)
             }}
             aria-label="Dismiss notification"
-            className="rounded p-1 text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors"
+            className="shrink-0 rounded p-1 text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors"
           >
-            <X size={14} />
+            <X size={15} />
           </button>
         </div>
       )}

@@ -15,8 +15,9 @@ export function FilterSelect({ label, value, onChange, children }: {
   </label>
 }
 
-export default function IssueListControls({ lifecycle, onLifecycleChange, search, onSearchChange, filterCount, summary, hasFilters, onClear, children }: {
+export default function IssueListControls({ lifecycle, onLifecycleChange, lifecycleCounts, search, onSearchChange, filterCount, summary, hasFilters, onClear, children }: {
   lifecycle: IssueLifecycle; onLifecycleChange: (value: IssueLifecycle) => void
+  lifecycleCounts?: Partial<Record<IssueLifecycle, number>>
   search: string; onSearchChange: (value: string) => void; filterCount: number
   summary: string; hasFilters: boolean; onClear: () => void; children: ReactNode
 }) {
@@ -24,7 +25,7 @@ export default function IssueListControls({ lifecycle, onLifecycleChange, search
   const panelId = useId()
   return <section aria-label="Issue list controls" className="mb-md border-b border-outline-variant pb-md">
     <div className="flex flex-wrap items-center justify-between gap-sm">
-      <IssueLifecycleTabs value={lifecycle} onChange={onLifecycleChange} />
+      <IssueLifecycleTabs value={lifecycle} onChange={onLifecycleChange} counts={lifecycleCounts} />
       <div className="flex w-full items-center gap-sm sm:w-auto sm:flex-1 sm:justify-end">
         <label className="flex min-w-0 flex-1 items-center gap-xs rounded-md border border-outline-variant bg-surface-container-lowest px-sm py-sm sm:max-w-[320px]">
           <Search size={16} className="shrink-0 text-outline" />
