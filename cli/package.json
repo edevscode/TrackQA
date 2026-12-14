@@ -4,7 +4,7 @@
   "description": "TrackQA AI Agent Auto-Setup CLI",
   "type": "module",
   "bin": {
-    "trackqa": "./bin/trackqa.js"
+    "trackqa": "bin/trackqa.js"
   },
   "files": [
     "bin",
