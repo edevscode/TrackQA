@@ -3,7 +3,7 @@ import IssueListControls, { FilterSelect } from '../components/IssueListControls
 import { issueStatusLabels, matchesLifecycle, type IssueLifecycle } from '../lib/issueWork'
 import { useIssueQueue } from '../hooks/useIssueQueue'
 import { useDeadlineClock } from '../hooks/useDeadlineClock'
-import type { DeadlineFilter, DeadlineSort } from '../lib/deadlines'
+import { deadlineMode, type DeadlineFilter, type DeadlineSort } from '../lib/deadlines'
 import LoadError from '../components/LoadError'
 import {
   ChevronDown,
@@ -38,10 +38,10 @@ const priorityConfig: Record<
   IssuePriority,
   { label: string; icon: typeof ChevronsUp; className: string }
 > = {
-  CRITICAL: { label: 'Critical', icon: ChevronsUp, className: 'text-rose-600' },
-  HIGH: { label: 'High', icon: ChevronUp, className: 'text-amber-600' },
-  MEDIUM: { label: 'Medium', icon: Equal, className: 'text-slate-500' },
-  LOW: { label: 'Low', icon: ChevronDown, className: 'text-slate-400' },
+  CRITICAL: { label: 'Critical', icon: ChevronsUp, className: 'text-rose-700' },
+  HIGH: { label: 'High', icon: ChevronUp, className: 'text-amber-700' },
+  MEDIUM: { label: 'Medium', icon: Equal, className: 'text-slate-700' },
+  LOW: { label: 'Low', icon: ChevronDown, className: 'text-slate-600' },
 }
 
 const statusConfig: Record<
@@ -51,12 +51,12 @@ const statusConfig: Record<
   OPEN: {
     label: issueStatusLabels.OPEN,
     badge: 'bg-surface-container border border-outline-variant text-on-surface-variant',
-    dot: 'bg-slate-400',
+    dot: 'bg-slate-500',
   },
   IN_PROGRESS: {
     label: issueStatusLabels.IN_PROGRESS,
-    badge: 'bg-sky-50 border border-sky-200 text-sky-800',
-    dot: 'bg-sky-500',
+    badge: 'bg-sky-50 border border-sky-200 text-sky-900',
+    dot: 'bg-sky-600',
   },
   FOR_TESTING: {
     label: issueStatusLabels.FOR_TESTING,
@@ -65,18 +65,18 @@ const statusConfig: Record<
   },
   PASSED: {
     label: issueStatusLabels.PASSED,
-    badge: 'bg-emerald-50 border border-emerald-200 text-emerald-800',
+    badge: 'bg-emerald-50 border border-emerald-200 text-emerald-900',
     dot: 'bg-emerald-600',
   },
   FAILED: {
     label: issueStatusLabels.FAILED,
-    badge: 'bg-rose-50 border border-rose-200 text-rose-800 font-semibold',
+    badge: 'bg-rose-50 border border-rose-200 text-rose-900 font-semibold',
     dot: 'bg-rose-600',
   },
   DONE: {
     label: issueStatusLabels.DONE,
-    badge: 'bg-surface-container border border-outline-variant text-on-surface-variant',
-    dot: 'bg-slate-500',
+    badge: 'bg-emerald-500/10 border border-emerald-600/30 text-emerald-900 font-medium',
+    dot: 'bg-emerald-600',
   },
 }
 
@@ -257,7 +257,7 @@ function Issues() {
                 </h1>
               </div>
               <p className="mt-xs text-body-md text-on-surface-variant">
-                Defect tracking, verification queues, and sprint resolution status.
+                Track open bugs, QA verification, and completed fixes.
               </p>
             </div>
 
@@ -341,35 +341,37 @@ function Issues() {
                     const priority = priorityConfig[issue.priority]
                     const PriorityIcon = priority.icon
                     const resolved = issue.status === 'DONE'
+                    const hasDeadline = deadlineMode(issue) !== 'none'
 
                     return (
                       <div
                         key={issue.id}
                         onClick={() => navigate(`/issues/${issue.id}`, { state: { queueReturn: origin } })}
-                        className={`cursor-pointer p-md transition-colors hover:bg-surface-container-low ${
-                          issue.status === 'FAILED' ? 'bg-rose-50/20' : ''
+                        className={`cursor-pointer p-md transition-colors ${
+                          issue.status === 'FAILED'
+                            ? 'bg-rose-500/[0.04] hover:bg-rose-500/[0.08]'
+                            : resolved
+                              ? 'bg-surface-container-low/50 hover:bg-surface-container-low'
+                              : 'hover:bg-surface-container-low'
                         }`}
                       >
-                        <div className="flex items-start gap-sm">
-                          <Avatar
-                            name={issue.assignee?.full_name}
-                            avatarUrl={issue.assignee?.avatar_url}
-                            size={32}
-                            className="shrink-0 border border-outline-variant"
-                          />
+                        <div className="flex items-start justify-between gap-sm">
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-xs">
+                            <div className="flex flex-wrap items-center gap-xs">
                               <span
-                                className={`font-mono text-code-sm font-semibold ${
-                                  resolved ? 'text-outline line-through' : 'text-primary'
+                                className={`font-mono text-code-xs font-semibold ${
+                                  resolved ? 'text-on-surface-variant line-through' : 'text-primary'
                                 }`}
                               >
                                 {currentProject?.key}-{issue.issue_number}
                               </span>
-                              <PriorityIcon size={14} className={priority.className} />
+                              <span className={`inline-flex items-center gap-0.5 text-label-md font-medium ${priority.className}`}>
+                                <PriorityIcon size={13} />
+                                {priority.label}
+                              </span>
                             </div>
                             <p
-                              className={`mt-xs truncate text-body-md font-medium ${
+                              className={`mt-xs text-body-md font-medium leading-snug ${
                                 resolved ? 'text-on-surface-variant line-through' : 'text-on-surface'
                               }`}
                             >
@@ -377,34 +379,54 @@ function Issues() {
                             </p>
                           </div>
                           <span
-                            className={`shrink-0 inline-flex items-center gap-xs rounded-full px-sm py-[2px] text-label-md ${status.badge}`}
+                            className={`shrink-0 inline-flex items-center gap-xs rounded-full px-sm py-0.5 text-label-md ${status.badge}`}
                           >
                             <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
                             {status.label}
                           </span>
                         </div>
-                        <div className="mt-sm flex items-center justify-between text-label-md text-on-surface-variant">
-                          <span>{issue.assignee?.full_name ?? 'Unassigned'}</span>
-                          <span>{timeAgo(issue.created_at)}</span>
+
+                        {hasDeadline && (
+                          <div className="mt-xs">
+                            <DeadlineSummary issue={issue} compact />
+                          </div>
+                        )}
+
+                        <div className="mt-sm flex items-center justify-between gap-sm text-label-md text-on-surface-variant">
+                          <div className="flex min-w-0 items-center gap-xs">
+                            {issue.assignee ? (
+                              <>
+                                <Avatar
+                                  name={issue.assignee.full_name}
+                                  avatarUrl={issue.assignee.avatar_url}
+                                  size={20}
+                                  className="shrink-0 border border-outline-variant"
+                                />
+                                <span className="truncate text-on-surface">
+                                  {issue.assignee.full_name ?? 'Unnamed'}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="italic">Unassigned</span>
+                            )}
+                          </div>
+                          <span className="shrink-0">{timeAgo(issue.updated_at)}</span>
                         </div>
                       </div>
                     )
                   })}
                 </div>
 
-                {/* Desktop High-Density Table */}
+                {/* Desktop Calm 5-Column Table */}
                 <div className="hidden overflow-x-auto md:block">
                   <table className="w-full border-collapse text-left">
                     <thead>
-                      <tr className="border-b border-outline-variant bg-surface-container-low text-label-md font-semibold uppercase tracking-wider text-on-surface-variant">
-                        <th className="px-lg py-sm">ID</th>
-                        <th className="px-lg py-sm">Status</th>
-                        <th className="px-lg py-sm">Priority</th>
-                        <th className="px-lg py-sm">Summary</th>
-                        <th className="px-lg py-sm">Assignee</th>
-                        <th className="px-lg py-sm">Reporter</th>
-                        <th className="px-lg py-sm">Deadline</th>
-                        <th className="px-lg py-sm text-right">Updated</th>
+                      <tr className="border-b border-outline-variant bg-surface-container-low text-label-md font-semibold text-on-surface-variant">
+                        <th className="px-md py-sm">Issue</th>
+                        <th className="px-md py-sm">Status</th>
+                        <th className="px-md py-sm">Priority</th>
+                        <th className="px-md py-sm">Assignee</th>
+                        <th className="px-md py-sm text-right">Updated &amp; schedule</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-outline-variant">
@@ -413,72 +435,96 @@ function Issues() {
                         const priority = priorityConfig[issue.priority]
                         const PriorityIcon = priority.icon
                         const resolved = issue.status === 'DONE'
+                        const hasDeadline = deadlineMode(issue) !== 'none'
 
                         return (
                           <tr
                             key={issue.id}
                             onClick={() => navigate(`/issues/${issue.id}`, { state: { queueReturn: origin } })}
-                            className={`cursor-pointer transition-colors hover:bg-surface-container-low group ${
-                              issue.status === 'FAILED' ? 'bg-rose-50/15' : ''
+                            className={`cursor-pointer transition-colors group ${
+                              issue.status === 'FAILED'
+                                ? 'bg-rose-500/[0.04] hover:bg-rose-500/[0.08]'
+                                : resolved
+                                  ? 'bg-surface-container-low/50 hover:bg-surface-container-low'
+                                  : 'hover:bg-surface-container-low'
                             }`}
                           >
-                            <td className="whitespace-nowrap px-lg py-md">
-                              <span
-                                className={`font-mono text-code-sm font-semibold ${
-                                  resolved
-                                    ? 'text-outline line-through'
-                                    : 'text-primary group-hover:underline'
-                                }`}
-                              >
-                                {currentProject?.key}-{issue.issue_number}
-                              </span>
+                            <td className="px-md py-sm align-top">
+                              <div className="min-w-0">
+                                <div className="flex items-baseline gap-xs">
+                                  <span
+                                    className={`shrink-0 font-mono text-code-xs font-semibold ${
+                                      resolved
+                                        ? 'text-on-surface-variant line-through'
+                                        : 'text-primary group-hover:underline'
+                                    }`}
+                                  >
+                                    {currentProject?.key}-{issue.issue_number}
+                                  </span>
+                                  <span
+                                    title={issue.title}
+                                    className={`line-clamp-1 text-body-md font-medium ${
+                                      resolved
+                                        ? 'text-on-surface-variant line-through'
+                                        : 'text-on-surface group-hover:text-primary'
+                                    } transition-colors`}
+                                  >
+                                    {issue.title}
+                                  </span>
+                                </div>
+                                {issue.reporter?.full_name && (
+                                  <p className="mt-0.5 text-label-md text-on-surface-variant">
+                                    Reported by {issue.reporter.full_name}
+                                  </p>
+                                )}
+                              </div>
                             </td>
-                            <td className="whitespace-nowrap px-lg py-md">
+                            <td className="whitespace-nowrap px-md py-sm align-top">
                               <span
-                                className={`inline-flex items-center gap-xs rounded-full px-sm py-[2px] text-label-md ${status.badge}`}
+                                className={`inline-flex items-center gap-xs rounded-full px-sm py-0.5 text-label-md ${status.badge}`}
                               >
                                 <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
                                 {status.label}
                               </span>
                             </td>
-                            <td className="whitespace-nowrap px-lg py-md">
+                            <td className="whitespace-nowrap px-md py-sm align-top">
                               <span
                                 className={`inline-flex items-center gap-xs text-body-md font-medium ${priority.className}`}
                               >
-                                <PriorityIcon size={16} />
+                                <PriorityIcon size={15} />
                                 {priority.label}
                               </span>
                             </td>
-                            <td className="max-w-[340px] px-lg py-md">
-                              <span
-                                className={`block truncate text-body-md font-medium ${
-                                  resolved
-                                    ? 'text-on-surface-variant line-through'
-                                    : 'text-on-surface group-hover:text-primary'
-                                } transition-colors`}
-                              >
-                                {issue.title}
-                              </span>
-                            </td>
-                            <td className="whitespace-nowrap px-lg py-md">
-                              <div className="flex items-center gap-xs">
-                                <Avatar
-                                  name={issue.assignee?.full_name}
-                                  avatarUrl={issue.assignee?.avatar_url}
-                                  size={24}
-                                  className="border border-outline-variant"
-                                />
-                                <span className="max-w-[120px] truncate text-body-md text-on-surface-variant">
-                                  {issue.assignee?.full_name ?? 'Unassigned'}
+                            <td className="whitespace-nowrap px-md py-sm align-top">
+                              {issue.assignee ? (
+                                <div className="flex items-center gap-xs">
+                                  <Avatar
+                                    name={issue.assignee.full_name}
+                                    avatarUrl={issue.assignee.avatar_url}
+                                    size={24}
+                                    className="shrink-0 border border-outline-variant"
+                                  />
+                                  <span className="max-w-[140px] truncate text-body-md text-on-surface">
+                                    {issue.assignee.full_name ?? 'Unnamed'}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="text-body-md italic text-on-surface-variant">
+                                  Unassigned
                                 </span>
+                              )}
+                            </td>
+                            <td className="px-md py-sm text-right align-top">
+                              <div className="inline-flex flex-col items-end text-right">
+                                <span className="whitespace-nowrap text-body-md text-on-surface-variant">
+                                  {timeAgo(issue.updated_at)}
+                                </span>
+                                {hasDeadline && (
+                                  <div className="mt-0.5 text-right">
+                                    <DeadlineSummary issue={issue} compact />
+                                  </div>
+                                )}
                               </div>
-                            </td>
-                            <td className="whitespace-nowrap px-lg py-md text-body-md text-on-surface-variant">
-                              {issue.reporter?.full_name ?? '—'}
-                            </td>
-                            <td className="min-w-[210px] px-lg py-md"><DeadlineSummary issue={issue} compact /></td>
-                            <td className="whitespace-nowrap px-lg py-md text-right text-body-md text-on-surface-variant">
-                              {timeAgo(issue.updated_at)}
                             </td>
                           </tr>
                         )
