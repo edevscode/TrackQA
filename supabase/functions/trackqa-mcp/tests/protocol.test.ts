@@ -274,3 +274,58 @@ test('concurrent requests and repeated stateless calls cannot exchange identitie
   assert.equal(projects.length, 20)
   assert.equal((await call(endpoint, 'trackqa_connection_status')).result.structuredContent.project_id, MOCK_PROJECT_ID)
 })
+
+test('non-POST methods and oversized Content-Length are rejected before calling authorize', async () => {
+  let authCalls = 0
+  const endpoint = createEndpoint({
+    ...hosts,
+    authorize: async () => { authCalls++; return access },
+  })
+  const getRes = await endpoint.fetch(new Request('http://mcp.test/mcp', {
+    method: 'GET',
+    headers: { Host: 'mcp.test', Authorization: `Bearer tqm_${'a'.repeat(64)}` },
+  }))
+  assert.equal(getRes.status, 405)
+  assert.equal(getRes.headers.get('cache-control'), 'no-store')
+
+  const largeRes = await endpoint.fetch(new Request('http://mcp.test/mcp', {
+    method: 'POST',
+    headers: {
+      Host: 'mcp.test',
+      'Content-Type': 'application/json',
+      'Content-Length': String(MAX_REQUEST_BYTES + 1),
+      Authorization: `Bearer tqm_${'a'.repeat(64)}`,
+    },
+    body: '{}',
+  }))
+  assert.equal(largeRes.status, 413)
+  assert.equal(largeRes.headers.get('cache-control'), 'no-store')
+  assert.equal(authCalls, 0)
+})
+
+test('host and origin 403 rejections include Cache-Control: no-store', async () => {
+  const endpoint = authorized()
+  const badHost = await endpoint.fetch(request('tools/list', {}, '2025-11-25', { Host: 'evil.test' }))
+  assert.equal(badHost.status, 403)
+  assert.equal(badHost.headers.get('cache-control'), 'no-store')
+
+  const badOrigin = await endpoint.fetch(request('tools/list', {}, '2025-11-25', { Origin: 'https://evil.test' }))
+  assert.equal(badOrigin.status, 403)
+  assert.equal(badOrigin.headers.get('cache-control'), 'no-store')
+})
+
+test('JSON-RPC batch arrays are rejected before any tool execution to block amplification', async () => {
+  const spy = monitoredData()
+  const endpoint = authorized(spy.data)
+  const batchBody = JSON.stringify([
+    { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'trackqa_list_projects', arguments: {} } },
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'trackqa_list_projects', arguments: {} } },
+  ])
+  const base = request('tools/list')
+  const res = await endpoint.fetch(new Request(base.url, { method: 'POST', headers: base.headers, body: batchBody }))
+  assert.equal(res.status, 400)
+  assert.equal(res.headers.get('cache-control'), 'no-store')
+  const rpc = await decode(res)
+  assert.equal(rpc.error?.code, -32600)
+  assert.equal(spy.count(), 0)
+})

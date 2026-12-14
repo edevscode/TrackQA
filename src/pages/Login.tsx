@@ -6,6 +6,7 @@ import AuthShowcasePanel from '../components/AuthShowcasePanel'
 import GoogleIcon from '../components/GoogleIcon'
 import TrackQALogo from '../components/TrackQALogo'
 import { useAuth } from '../contexts/AuthContext'
+import { safeRedirect } from '../lib/safeRedirect'
 
 function Login() {
   const navigate = useNavigate()
@@ -52,7 +53,7 @@ function Login() {
       localStorage.removeItem('trackqa_remember_me')
     }
 
-    const redirect = searchParams.get('redirect') || '/dashboard'
+    const redirect = safeRedirect(searchParams.get('redirect'))
     navigate(redirect)
   }
 

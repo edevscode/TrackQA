@@ -54,7 +54,8 @@ export async function configure({ endpoint, token, configPath }) {
     },
   }
 
-  writeSecureFile(configFile, JSON.stringify(config, null, 2) + '\n')
+  // Update .gitignore before writing workspace credentials so the file is never untracked
   protectGitIgnore(configFile)
+  writeSecureFile(configFile, JSON.stringify(config, null, 2) + '\n')
   return { ok: true, targetPath: configFile }
 }

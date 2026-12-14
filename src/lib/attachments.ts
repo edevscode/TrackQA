@@ -1,7 +1,9 @@
 import { supabase } from './supabase'
 import { MAX_UPLOAD_BYTES } from './cloudinary'
+import { isAllowedLegacyCloudinaryUrl } from './attachmentUrl'
 
 const bucket = 'issue-attachments'
+const configuredCloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME as string | undefined
 
 export async function saveIssueAttachment(file: File, projectId: string, issueId: string, userId: string, verificationId?: string) {
   if (file.size > MAX_UPLOAD_BYTES) throw new Error('File is larger than the 50MB limit.')
@@ -30,8 +32,8 @@ export async function saveIssueAttachment(file: File, projectId: string, issueId
 export async function resolveAttachmentUrls<T extends { storage_path: string }>(rows: T[]): Promise<(T & { url: string })[]> {
   return Promise.all(rows.map(async (row) => {
     // Existing Cloudinary assets remain compatible; never render arbitrary
-    // caller-supplied URL schemes as links or image sources.
-    if (/^https:\/\/res\.cloudinary\.com\//i.test(row.storage_path)) {
+    // caller-supplied URL schemes or third-party clouds as links or image sources.
+    if (isAllowedLegacyCloudinaryUrl(row.storage_path, configuredCloudName)) {
       return { ...row, url: row.storage_path }
     }
     if (row.storage_path.includes('://')) throw new Error('Unsupported attachment URL')

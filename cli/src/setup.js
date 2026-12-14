@@ -1,7 +1,7 @@
 import http from 'node:http'
 import crypto from 'node:crypto'
 import { openBrowser } from './browser.js'
-import { verifyMcpConnection } from './verify.js'
+import { verifyMcpConnection, validateMcpEndpoint } from './verify.js'
 
 import * as antigravity from './clients/antigravity.js'
 import * as vscode from './clients/vscode.js'
@@ -10,9 +10,73 @@ import * as windsurf from './clients/windsurf.js'
 import * as codex from './clients/codex.js'
 
 const CLIENTS = [antigravity, claude, vscode, windsurf, codex]
+const TOKEN_PATTERN = /^tqm_[0-9a-f]{64}$/
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost'])
+
+export function validateAppUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim() || /[\x00-\x1f\x7f]/.test(rawUrl)) {
+    throw new Error('Invalid TrackQA app URL')
+  }
+  const parsed = new URL(rawUrl)
+  const isLocalHttp = parsed.protocol === 'http:' && LOCAL_HOSTS.has(parsed.hostname)
+  if (parsed.protocol !== 'https:' && !isLocalHttp) {
+    throw new Error('TrackQA app URL must use HTTPS (or http://127.0.0.1 / http://localhost for local dev)')
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error('TrackQA app URL must not include credentials, query strings, or fragments')
+  }
+  const cleanPath = parsed.pathname.replace(/\/+$/, '')
+  return { originUrl: `${parsed.origin}${cleanPath}`, isLocal: isLocalHttp }
+}
+
+export function safeTimingEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false
+  const bufA = Buffer.from(a, 'utf8')
+  const bufB = Buffer.from(b, 'utf8')
+  if (bufA.length !== bufB.length) return false
+  return crypto.timingSafeEqual(bufA, bufB)
+}
+
+export function sanitizeTerminalText(value, fallback = 'TrackQA Project') {
+  if (typeof value !== 'string') return fallback
+  // Strip ANSI CSI/OSC escape sequences and C0/C1 control characters
+  const cleaned = value
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
+    .replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g, '')
+    .replace(/[\x00-\x1f\x7f-\x9f]/g, '')
+    .trim()
+  return cleaned ? cleaned.slice(0, 120) : fallback
+}
+
+export function validateCallbackParams({ token, projectId, endpoint, allowLocal = false }) {
+  if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) {
+    return { ok: false, error: 'Invalid authorization token format.' }
+  }
+  if (typeof projectId !== 'string' || !UUID_PATTERN.test(projectId)) {
+    return { ok: false, error: 'Invalid project identifier format.' }
+  }
+  try {
+    const safeEndpoint = validateMcpEndpoint(endpoint, { allowLocal })
+    return { ok: true, token, projectId: projectId.toLowerCase(), endpoint: safeEndpoint }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Invalid MCP endpoint.' }
+  }
+}
 
 export async function runSetup(options = {}) {
-  const appUrl = options.appUrl || process.env.TRACKQA_APP_URL || 'https://trackqa.vercel.app'
+  const rawAppUrl = options.appUrl || process.env.TRACKQA_APP_URL || 'https://trackqa.vercel.app'
+  let appUrl
+  let isLocalApp
+  try {
+    const validated = validateAppUrl(rawAppUrl)
+    appUrl = validated.originUrl
+    isLocalApp = validated.isLocal
+  } catch (err) {
+    console.error(`  [!] Error: ${err instanceof Error ? err.message : String(err)}\n`)
+    process.exit(1)
+  }
+
   const state = crypto.randomBytes(32).toString('hex')
 
   console.log('\n  ╭──────────────────────────────────────────────────────────╮')
@@ -27,9 +91,38 @@ export async function runSetup(options = {}) {
     })
 
     const server = http.createServer((req, res) => {
-      const parsedUrl = new URL(req.url, `http://127.0.0.1`)
+      const SECURITY_HEADERS = {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store, no-cache, private, must-revalidate',
+        'Pragma': 'no-cache',
+        'Referrer-Policy': 'no-referrer',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+      }
+
+      if (req.method !== 'GET') {
+        res.writeHead(405, SECURITY_HEADERS)
+        res.end('<h3>Method Not Allowed.</h3>')
+        return
+      }
+
+      if (!req.url || !req.url.startsWith('/callback')) {
+        res.writeHead(404, SECURITY_HEADERS)
+        res.end('Not Found')
+        return
+      }
+
+      let parsedUrl
+      try {
+        parsedUrl = new URL(req.url, 'http://127.0.0.1')
+      } catch {
+        res.writeHead(400, SECURITY_HEADERS)
+        res.end('<h3>Malformed callback request.</h3>')
+        return
+      }
+
       if (parsedUrl.pathname !== '/callback') {
-        res.writeHead(404)
+        res.writeHead(404, SECURITY_HEADERS)
         res.end('Not Found')
         return
       }
@@ -41,14 +134,7 @@ export async function runSetup(options = {}) {
       const projectName = parsedUrl.searchParams.get('project_name')
       const endpoint = parsedUrl.searchParams.get('endpoint')
 
-      const SECURITY_HEADERS = {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-store, no-cache, private, must-revalidate',
-        'Pragma': 'no-cache',
-        'Referrer-Policy': 'no-referrer',
-      }
-
-      if (receivedState !== state) {
+      if (!safeTimingEqual(receivedState, state)) {
         res.writeHead(400, SECURITY_HEADERS)
         res.end('<h3>Invalid state parameter. Authorization rejected.</h3>')
         return
@@ -80,9 +166,16 @@ export async function runSetup(options = {}) {
         return
       }
 
-      if (!token || !projectId || !endpoint) {
+      const validated = validateCallbackParams({
+        token,
+        projectId,
+        endpoint,
+        allowLocal: isLocalApp,
+      })
+
+      if (!validated.ok) {
         res.writeHead(400, SECURITY_HEADERS)
-        res.end('<h3>Incomplete authorization parameters.</h3>')
+        res.end('<h3>Invalid or incomplete authorization parameters.</h3>')
         return
       }
 
@@ -113,10 +206,10 @@ export async function runSetup(options = {}) {
       server.close()
       capturedResolve({
         cancelled: false,
-        token,
-        projectId,
-        projectName: projectName || 'TrackQA Project',
-        endpoint,
+        token: validated.token,
+        projectId: validated.projectId,
+        projectName: sanitizeTerminalText(projectName, 'TrackQA Project'),
+        endpoint: validated.endpoint,
       })
     })
 
@@ -165,7 +258,7 @@ export async function runSetup(options = {}) {
 
   // 4. Test live MCP connectivity
   process.stdout.write('  → Verifying remote MCP endpoint connection... ')
-  const verification = await verifyMcpConnection(endpoint, token)
+  const verification = await verifyMcpConnection(endpoint, token, { allowLocal: isLocalApp })
   if (verification.ok) {
     console.log('OK (Live MCP ready)')
   } else {
@@ -206,4 +299,3 @@ export async function runSetup(options = {}) {
 
   console.log('\n  ✓ Setup complete! Your AI assistants can now interact with TrackQA.\n')
 }
-

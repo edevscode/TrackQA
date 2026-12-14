@@ -1,5 +1,6 @@
 import { Navigate, Outlet } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import { safeRedirect } from '../lib/safeRedirect'
 
 function PublicOnlyRoute() {
   const { session, loading } = useAuth()
@@ -13,7 +14,7 @@ function PublicOnlyRoute() {
   }
 
   if (session) {
-    const redirect = new URLSearchParams(window.location.search).get('redirect') || '/dashboard'
+    const redirect = safeRedirect(new URLSearchParams(window.location.search).get('redirect'))
     return <Navigate to={redirect} replace />
   }
 

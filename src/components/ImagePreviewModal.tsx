@@ -62,7 +62,7 @@ export default function ImagePreviewModal({ image, onClose }: ImagePreviewModalP
       document.body.removeChild(a)
       URL.revokeObjectURL(blobUrl)
     } catch {
-      window.open(image.url, '_blank')
+      window.open(image.url, '_blank', 'noopener,noreferrer')
     }
   }
 
