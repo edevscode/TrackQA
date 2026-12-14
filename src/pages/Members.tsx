@@ -30,6 +30,7 @@ import {
   type MemberListItem,
 } from '../lib/cache'
 import { supabase } from '../lib/supabase'
+import { fetchOwnerAccessCode } from '../lib/projectColumns'
 import type { ProjectInvitation, ProjectRole } from '../lib/database.types'
 
 function timeAgo(iso: string) {
@@ -74,6 +75,7 @@ function Members() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [cancelingId, setCancelingId] = useState<string | null>(null)
   const [copiedCode, setCopiedCode] = useState(false)
+  const [ownerAccessCode, setOwnerAccessCode] = useState<string | null>(null)
 
   const [confirmModal, setConfirmModal] = useState<{
     open: boolean
@@ -95,9 +97,23 @@ function Members() {
 
   const isOwner = currentRole === 'OWNER'
 
+  useEffect(() => {
+    if (!currentProject?.id || !isOwner) {
+      setOwnerAccessCode(null)
+      return
+    }
+    let active = true
+    void fetchOwnerAccessCode(currentProject.id).then((code) => {
+      if (active) setOwnerAccessCode(code)
+    })
+    return () => {
+      active = false
+    }
+  }, [currentProject?.id, isOwner])
+
   const handleCopyCode = async () => {
-    if (!currentProject?.access_code) return
-    await navigator.clipboard.writeText(currentProject.access_code)
+    if (!ownerAccessCode) return
+    await navigator.clipboard.writeText(ownerAccessCode)
     setCopiedCode(true)
     setTimeout(() => setCopiedCode(false), 2000)
   }
@@ -324,7 +340,7 @@ function Members() {
           )}
 
           {/* Project Access Code Workbench Card */}
-          {isOwner && currentProject?.access_code && (
+          {isOwner && ownerAccessCode && (
             <div className="mb-md flex flex-wrap items-center justify-between gap-sm rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
               <div className="flex items-center gap-sm">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-primary/30 bg-primary-fixed/30 text-primary">
@@ -342,7 +358,7 @@ function Members() {
 
               <div className="flex items-center rounded border border-outline-variant bg-surface-container-low pl-md pr-xs py-1">
                 <span className="font-mono text-code-sm font-bold tracking-wider text-primary mr-sm">
-                  {currentProject.access_code}
+                  {ownerAccessCode}
                 </span>
                 <button
                   type="button"

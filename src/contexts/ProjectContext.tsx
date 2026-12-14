@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
+import { PROJECT_PUBLIC_COLUMNS } from '../lib/projectColumns'
 import type { Project, ProjectRole } from '../lib/database.types'
 import { canReportIssues as roleCanReportIssues } from '../lib/permissions'
 import { useAuth } from './AuthContext'
@@ -53,7 +54,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       const fetchMemberships = () =>
         supabase
           .from('project_members')
-          .select('role, project_id, project:projects(*)')
+          .select(`role, project_id, project:projects(${PROJECT_PUBLIC_COLUMNS})`)
           .eq('user_id', session.user.id)
 
       let { data, error } = await fetchMemberships()

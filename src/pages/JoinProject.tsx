@@ -190,7 +190,7 @@ function JoinProject() {
                   <input
                     id="accessCode"
                     type="text"
-                    maxLength={12}
+                    maxLength={24}
                     value={accessCode}
                     onChange={(e) => setAccessCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
                     placeholder="e.g. A1B2C3D4"

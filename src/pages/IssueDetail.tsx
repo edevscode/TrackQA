@@ -48,6 +48,7 @@ import { useRealtimeSync } from '../hooks/useRealtimeSync'
 import { invalidateProjectCache } from '../lib/cache'
 import { MAX_UPLOAD_BYTES } from '../lib/cloudinary'
 import { supabase } from '../lib/supabase'
+import { PROJECT_PUBLIC_COLUMNS } from '../lib/projectColumns'
 import type {
   ActivityAction,
   Issue,
@@ -290,7 +291,7 @@ function IssueDetail() {
     try {
       const { data: issueData, error: issueError } = await supabase
         .from('v_issue_deadlines')
-        .select('*, project:projects(*), reporter:profiles!issues_reporter_id_fkey(full_name, avatar_url)')
+        .select(`*, project:projects(${PROJECT_PUBLIC_COLUMNS}), reporter:profiles!issues_reporter_id_fkey(full_name, avatar_url)`)
         .eq('id', issueId)
         .single()
 

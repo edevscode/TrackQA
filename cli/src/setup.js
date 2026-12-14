@@ -13,6 +13,7 @@ const CLIENTS = [antigravity, claude, vscode, windsurf, codex]
 const TOKEN_PATTERN = /^tqm_[0-9a-f]{64}$/
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost'])
+const MAX_CALLBACK_BODY_BYTES = 4096
 
 export function validateAppUrl(rawUrl) {
   if (typeof rawUrl !== 'string' || !rawUrl.trim() || /[\x00-\x1f\x7f]/.test(rawUrl)) {
@@ -27,7 +28,7 @@ export function validateAppUrl(rawUrl) {
     throw new Error('TrackQA app URL must not include credentials, query strings, or fragments')
   }
   const cleanPath = parsed.pathname.replace(/\/+$/, '')
-  return { originUrl: `${parsed.origin}${cleanPath}`, isLocal: isLocalHttp }
+  return { originUrl: `${parsed.origin}${cleanPath}`, origin: parsed.origin, isLocal: isLocalHttp }
 }
 
 export function safeTimingEqual(a, b) {
@@ -64,66 +65,178 @@ export function validateCallbackParams({ token, projectId, endpoint, allowLocal 
   }
 }
 
-export async function runSetup(options = {}) {
-  const rawAppUrl = options.appUrl || process.env.TRACKQA_APP_URL || 'https://trackqa.vercel.app'
-  let appUrl
-  let isLocalApp
-  try {
-    const validated = validateAppUrl(rawAppUrl)
-    appUrl = validated.originUrl
-    isLocalApp = validated.isLocal
-  } catch (err) {
-    console.error(`  [!] Error: ${err instanceof Error ? err.message : String(err)}\n`)
-    process.exit(1)
-  }
+function readBoundedRequestBody(req, maxBytes) {
+  return new Promise((resolve, reject) => {
+    const chunks = []
+    let total = 0
+    let done = false
 
-  const state = crypto.randomBytes(32).toString('hex')
+    req.on('data', chunk => {
+      if (done) return
+      total += chunk.length
+      if (total > maxBytes) {
+        done = true
+        reject(new Error('Callback payload too large'))
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => {
+      if (!done) {
+        done = true
+        resolve(Buffer.concat(chunks).toString('utf8'))
+      }
+    })
+    req.on('error', err => {
+      if (!done) {
+        done = true
+        reject(err)
+      }
+    })
+  })
+}
 
-  console.log('\n  ╭──────────────────────────────────────────────────────────╮')
-  console.log('  │                 TrackQA AI Agent Setup                   │')
-  console.log('  ╰──────────────────────────────────────────────────────────╯\n')
-
-  // 1. Start loopback server
-  const { port, resultPromise } = await new Promise((resolve, reject) => {
+/**
+ * Starts the ephemeral IPv4 loopback callback server on 127.0.0.1.
+ * Prefers CORS-locked POST /callback (so the bearer token never enters URLs or
+ * browser history) while retaining GET /callback compatibility for legacy pages.
+ */
+export function createCallbackServer({ expectedState, expectedOrigin, allowLocal = false }) {
+  return new Promise((resolve, reject) => {
     let capturedResolve
+    let boundPort = 0
     const promise = new Promise((res) => {
       capturedResolve = res
     })
 
-    const server = http.createServer((req, res) => {
-      const SECURITY_HEADERS = {
-        'Content-Type': 'text/html; charset=utf-8',
+    const server = http.createServer(async (req, res) => {
+      const BASE_HEADERS = {
         'Cache-Control': 'no-store, no-cache, private, must-revalidate',
         'Pragma': 'no-cache',
         'Referrer-Policy': 'no-referrer',
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'DENY',
       }
+      const HTML_HEADERS = { ...BASE_HEADERS, 'Content-Type': 'text/html; charset=utf-8' }
+      const JSON_HEADERS = { ...BASE_HEADERS, 'Content-Type': 'application/json; charset=utf-8' }
 
-      if (req.method !== 'GET') {
-        res.writeHead(405, SECURITY_HEADERS)
-        res.end('<h3>Method Not Allowed.</h3>')
+      // Guard against DNS rebinding: require Host to match this exact loopback listener
+      const hostHeader = (req.headers.host || '').toLowerCase()
+      if (hostHeader !== `127.0.0.1:${boundPort}`) {
+        res.writeHead(403, JSON_HEADERS)
+        res.end(JSON.stringify({ error: 'Invalid Host header.' }))
         return
       }
 
       if (!req.url || !req.url.startsWith('/callback')) {
-        res.writeHead(404, SECURITY_HEADERS)
+        res.writeHead(404, HTML_HEADERS)
         res.end('Not Found')
         return
       }
 
       let parsedUrl
       try {
-        parsedUrl = new URL(req.url, 'http://127.0.0.1')
+        parsedUrl = new URL(req.url, `http://127.0.0.1:${boundPort}`)
       } catch {
-        res.writeHead(400, SECURITY_HEADERS)
+        res.writeHead(400, HTML_HEADERS)
         res.end('<h3>Malformed callback request.</h3>')
         return
       }
 
       if (parsedUrl.pathname !== '/callback') {
-        res.writeHead(404, SECURITY_HEADERS)
+        res.writeHead(404, HTML_HEADERS)
         res.end('Not Found')
+        return
+      }
+
+      // 1. CORS preflight for POST /callback locked strictly to expectedOrigin
+      if (req.method === 'OPTIONS') {
+        const origin = req.headers.origin
+        if (!origin || origin !== expectedOrigin) {
+          res.writeHead(403, JSON_HEADERS)
+          res.end(JSON.stringify({ error: 'Origin not allowed.' }))
+          return
+        }
+        res.writeHead(204, {
+          ...BASE_HEADERS,
+          'Access-Control-Allow-Origin': expectedOrigin,
+          'Access-Control-Allow-Methods': 'POST, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type',
+          'Vary': 'Origin',
+        })
+        res.end()
+        return
+      }
+
+      // 2. Preferred POST /callback (no token in URL or browser history)
+      if (req.method === 'POST') {
+        const origin = req.headers.origin
+        if (!origin || origin !== expectedOrigin) {
+          res.writeHead(403, JSON_HEADERS)
+          res.end(JSON.stringify({ error: 'Origin not allowed.' }))
+          return
+        }
+        const corsJsonHeaders = {
+          ...JSON_HEADERS,
+          'Access-Control-Allow-Origin': expectedOrigin,
+          'Vary': 'Origin',
+        }
+
+        let payload
+        try {
+          const rawBody = await readBoundedRequestBody(req, MAX_CALLBACK_BODY_BYTES)
+          payload = JSON.parse(rawBody)
+        } catch {
+          res.writeHead(400, corsJsonHeaders)
+          res.end(JSON.stringify({ error: 'Invalid callback payload.' }))
+          return
+        }
+
+        if (!payload || typeof payload !== 'object' || !safeTimingEqual(payload.state, expectedState)) {
+          res.writeHead(400, corsJsonHeaders)
+          res.end(JSON.stringify({ error: 'Invalid state parameter.' }))
+          return
+        }
+
+        if (payload.error === 'cancelled') {
+          res.writeHead(200, corsJsonHeaders)
+          res.end(JSON.stringify({ ok: true, cancelled: true }))
+          server.close()
+          capturedResolve({ cancelled: true })
+          return
+        }
+
+        const validated = validateCallbackParams({
+          token: payload.token,
+          projectId: payload.project_id,
+          endpoint: payload.endpoint,
+          allowLocal,
+        })
+
+        if (!validated.ok) {
+          res.writeHead(400, corsJsonHeaders)
+          res.end(JSON.stringify({ error: validated.error }))
+          return
+        }
+
+        res.writeHead(200, corsJsonHeaders)
+        res.end(JSON.stringify({ ok: true }))
+        server.close()
+        capturedResolve({
+          cancelled: false,
+          token: validated.token,
+          projectId: validated.projectId,
+          projectName: sanitizeTerminalText(payload.project_name, 'TrackQA Project'),
+          endpoint: validated.endpoint,
+        })
+        return
+      }
+
+      // 3. Backward-compatible GET /callback fallback
+      if (req.method !== 'GET') {
+        res.writeHead(405, HTML_HEADERS)
+        res.end('<h3>Method Not Allowed.</h3>')
         return
       }
 
@@ -134,14 +247,14 @@ export async function runSetup(options = {}) {
       const projectName = parsedUrl.searchParams.get('project_name')
       const endpoint = parsedUrl.searchParams.get('endpoint')
 
-      if (!safeTimingEqual(receivedState, state)) {
-        res.writeHead(400, SECURITY_HEADERS)
+      if (!safeTimingEqual(receivedState, expectedState)) {
+        res.writeHead(400, HTML_HEADERS)
         res.end('<h3>Invalid state parameter. Authorization rejected.</h3>')
         return
       }
 
       if (error === 'cancelled') {
-        res.writeHead(200, SECURITY_HEADERS)
+        res.writeHead(200, HTML_HEADERS)
         res.end(`
           <!DOCTYPE html>
           <html>
@@ -170,16 +283,16 @@ export async function runSetup(options = {}) {
         token,
         projectId,
         endpoint,
-        allowLocal: isLocalApp,
+        allowLocal,
       })
 
       if (!validated.ok) {
-        res.writeHead(400, SECURITY_HEADERS)
+        res.writeHead(400, HTML_HEADERS)
         res.end('<h3>Invalid or incomplete authorization parameters.</h3>')
         return
       }
 
-      res.writeHead(200, SECURITY_HEADERS)
+      res.writeHead(200, HTML_HEADERS)
       res.end(`
         <!DOCTYPE html>
         <html>
@@ -215,15 +328,45 @@ export async function runSetup(options = {}) {
 
     server.listen(0, '127.0.0.1', () => {
       const address = server.address()
-      resolve({ port: address.port, resultPromise: promise })
+      boundPort = address.port
+      resolve({ port: boundPort, resultPromise: promise, server })
     })
 
     server.on('error', reject)
   })
+}
 
-  // 2. Open browser
+export async function runSetup(options = {}) {
+  const rawAppUrl = options.appUrl || process.env.TRACKQA_APP_URL || 'https://trackqa.vercel.app'
+  let appUrl
+  let appOrigin
+  let isLocalApp
+  try {
+    const validated = validateAppUrl(rawAppUrl)
+    appUrl = validated.originUrl
+    appOrigin = validated.origin
+    isLocalApp = validated.isLocal
+  } catch (err) {
+    console.error(`  [!] Error: ${err instanceof Error ? err.message : String(err)}\n`)
+    process.exit(1)
+  }
+
+  const state = crypto.randomBytes(32).toString('hex')
+
+  console.log('\n  ╭──────────────────────────────────────────────────────────╮')
+  console.log('  │                 TrackQA AI Agent Setup                   │')
+  console.log('  ╰──────────────────────────────────────────────────────────╯\n')
+
+  // 1. Start loopback server
+  const { port, resultPromise } = await createCallbackServer({
+    expectedState: state,
+    expectedOrigin: appOrigin,
+    allowLocal: isLocalApp,
+  })
+
+  // 2. Open browser (requests secure POST callback mode)
   const projectQuery = options.project ? `&project=${encodeURIComponent(options.project)}` : ''
-  const authUrl = `${appUrl}/authorize-agent?port=${port}&state=${state}${projectQuery}`
+  const authUrl = `${appUrl}/authorize-agent?port=${port}&state=${state}&mode=post${projectQuery}`
 
   console.log('  Opening your browser to authorize TrackQA...')
   console.log(`  Browser URL: ${authUrl}\n`)

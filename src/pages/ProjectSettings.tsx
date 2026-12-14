@@ -30,6 +30,7 @@ import {
   type ProjectSettingsMember,
 } from '../lib/cache'
 import { supabase } from '../lib/supabase'
+import { fetchOwnerAccessCode } from '../lib/projectColumns'
 import type { ProjectRole } from '../lib/database.types'
 
 const tabs = ['General', 'Member Roles', 'AI Integrations', 'Danger Zone']
@@ -82,6 +83,7 @@ function ProjectSettings() {
   const [saving, setSaving] = useState(false)
 
   const [copiedCode, setCopiedCode] = useState(false)
+  const [ownerAccessCode, setOwnerAccessCode] = useState<string | null>(null)
   const [regeneratingCode, setRegeneratingCode] = useState(false)
   const [accessCodeSuccess, setAccessCodeSuccess] = useState<string | null>(null)
   const [accessCodeError, setAccessCodeError] = useState<string | null>(null)
@@ -144,6 +146,20 @@ function ProjectSettings() {
   })
 
   const isOwner = currentRole === 'OWNER'
+
+  useEffect(() => {
+    if (!currentProject?.id || !isOwner) {
+      setOwnerAccessCode(null)
+      return
+    }
+    let active = true
+    void fetchOwnerAccessCode(currentProject.id).then((code) => {
+      if (active) setOwnerAccessCode(code)
+    })
+    return () => {
+      active = false
+    }
+  }, [currentProject?.id, isOwner])
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
@@ -216,8 +232,8 @@ function ProjectSettings() {
   }
 
   const handleCopyCode = async () => {
-    if (!currentProject?.access_code) return
-    await navigator.clipboard.writeText(currentProject.access_code)
+    if (!ownerAccessCode) return
+    await navigator.clipboard.writeText(ownerAccessCode)
     setCopiedCode(true)
     setTimeout(() => setCopiedCode(false), 2000)
   }
@@ -238,6 +254,7 @@ function ProjectSettings() {
       return
     }
 
+    setOwnerAccessCode(newCode)
     setAccessCodeSuccess('New project access code generated successfully.')
     invalidateProjectCache(currentProject.id)
     await refreshProjects()
@@ -472,7 +489,7 @@ function ProjectSettings() {
                       <div className="flex flex-wrap items-center gap-xs">
                         <div className="flex items-center rounded border border-outline-variant bg-surface-container-low pl-sm pr-xs py-1">
                           <span className="font-mono text-code-sm font-bold tracking-wider text-primary mr-sm">
-                            {currentProject.access_code ?? 'NONE'}
+                            {ownerAccessCode ?? 'NONE'}
                           </span>
                           <button
                             type="button"

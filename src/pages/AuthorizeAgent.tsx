@@ -20,10 +20,13 @@ export default function AuthorizeAgent() {
   const portParam = searchParams.get('port')
   const stateParam = searchParams.get('state')
   const projectParam = searchParams.get('project')
+  const callbackMode = searchParams.get('mode')
 
-  const port = portParam ? parseInt(portParam, 10) : null
+  const isDigitsPort = Boolean(portParam && /^\d{4,5}$/.test(portParam))
+  const port = isDigitsPort ? Number(portParam) : null
   const isValidPort = port !== null && Number.isInteger(port) && port >= 1024 && port <= 65535
   const isValidState = Boolean(stateParam && /^[0-9a-fA-F]{16,128}$/.test(stateParam))
+  const usePostCallback = callbackMode === 'post'
 
   const [loading, setLoading] = useState(true)
   const [projects, setProjects] = useState<EligibleProject[]>([])
@@ -74,8 +77,21 @@ export default function AuthorizeAgent() {
 
   const selectedProject = projects.find(p => p.id === selectedProjectId)
 
-  function handleCancel() {
+  async function handleCancel() {
     if (isValidPort && isValidState) {
+      if (usePostCallback) {
+        try {
+          await fetch(`http://127.0.0.1:${port}/callback`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ state: stateParam, error: 'cancelled' }),
+          })
+        } catch {
+          // Best-effort cancel signal if CLI already exited
+        }
+        navigate('/dashboard')
+        return
+      }
       window.location.replace(`http://127.0.0.1:${port}/callback?state=${encodeURIComponent(stateParam!)}&error=cancelled`)
     } else {
       navigate('/dashboard')
@@ -116,9 +132,28 @@ export default function AuthorizeAgent() {
       }
 
       const { endpoint } = mcpSetup(import.meta.env.VITE_SUPABASE_URL, selectedProject.id)
-      setAuthorized(true)
 
       // 3. Deliver back to local loopback CLI
+      if (usePostCallback) {
+        const res = await fetch(`http://127.0.0.1:${port}/callback`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            state: stateParam,
+            token: row.access_token,
+            project_id: selectedProject.id,
+            project_name: selectedProject.name,
+            endpoint,
+          }),
+        })
+        if (!res.ok) {
+          throw new Error('Could not deliver credentials to your local TrackQA CLI. Return to your terminal and re-run npx trackqa setup.')
+        }
+        setAuthorized(true)
+        return
+      }
+
+      setAuthorized(true)
       const callbackUrl = `http://127.0.0.1:${port}/callback?state=${encodeURIComponent(
         stateParam!
       )}&token=${encodeURIComponent(row.access_token)}&project_id=${encodeURIComponent(
@@ -201,7 +236,9 @@ export default function AuthorizeAgent() {
               </div>
               <h3 className="mt-md text-title-md font-semibold text-on-surface">Authorized!</h3>
               <p className="mt-xs text-body-sm text-on-surface-variant">
-                Returning to your terminal to configure your AI assistants…
+                {usePostCallback
+                  ? 'Credentials were sent directly to your terminal. You can close this tab.'
+                  : 'Returning to your terminal to configure your AI assistants…'}
               </p>
             </div>
           ) : (
@@ -256,14 +293,23 @@ export default function AuthorizeAgent() {
                     </select>
                   </div>
 
-                  <div className="rounded-lg border border-outline-variant bg-surface p-md">
+                  <div className="rounded-lg border border-outline-variant bg-surface p-md space-y-xs">
                     <div className="flex items-start gap-sm">
                       <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                       <p className="text-body-xs text-on-surface-variant">
                         <span className="font-semibold text-on-surface">Project-scoped:</span> Access is strictly limited to issues in <span className="font-medium text-on-surface">{selectedProject?.name}</span>. The assistant cannot access other projects or your account credentials.
                       </p>
                     </div>
+                    <p className="pl-6 font-mono text-code-xs text-on-surface-variant">
+                      Local callback recipient: <span className="font-semibold text-on-surface">127.0.0.1:{port}</span>
+                    </p>
                   </div>
+
+                  {selectedProject && !selectedProject.mcp_enabled && (
+                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-sm text-body-xs text-amber-800 dark:text-amber-300">
+                      MCP access is currently disabled for <span className="font-semibold">{selectedProject.name}</span>. Approving this request will also enable MCP access for this project.
+                    </div>
+                  )}
 
                   <div className="mt-sm flex items-center justify-end gap-sm pt-xs">
                     <button

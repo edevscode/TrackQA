@@ -588,6 +588,10 @@ export type Database = {
         Args: { p_project_id: string }
         Returns: string
       }
+      get_project_access_code: {
+        Args: { p_project_id: string }
+        Returns: string | null
+      }
     }
   }
 }

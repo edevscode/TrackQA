@@ -5,7 +5,7 @@ import path from 'node:path'
 import os from 'node:os'
 
 import { validateBrowserUrl } from '../src/browser.js'
-import { validateAppUrl, validateCallbackParams, safeTimingEqual, sanitizeTerminalText } from '../src/setup.js'
+import { validateAppUrl, validateCallbackParams, safeTimingEqual, sanitizeTerminalText, createCallbackServer } from '../src/setup.js'
 import { validateMcpEndpoint, verifyMcpConnection } from '../src/verify.js'
 import { escapeTomlBasicString, configure as configureCodex } from '../src/clients/codex.js'
 import { protectGitIgnore } from '../src/git-protect.js'
@@ -29,8 +29,8 @@ test('CLI Tier-1 security hardening', async t => {
   })
 
   await t.test('validateAppUrl enforces HTTPS except localhost dev and strips trailing slash', () => {
-    assert.deepEqual(validateAppUrl('https://trackqa.vercel.app/'), { originUrl: 'https://trackqa.vercel.app', isLocal: false })
-    assert.deepEqual(validateAppUrl('http://127.0.0.1:5173/'), { originUrl: 'http://127.0.0.1:5173', isLocal: true })
+    assert.deepEqual(validateAppUrl('https://trackqa.vercel.app/'), { originUrl: 'https://trackqa.vercel.app', origin: 'https://trackqa.vercel.app', isLocal: false })
+    assert.deepEqual(validateAppUrl('http://127.0.0.1:5173/'), { originUrl: 'http://127.0.0.1:5173', origin: 'http://127.0.0.1:5173', isLocal: true })
     assert.throws(() => validateAppUrl('http://evil.example'))
     assert.throws(() => validateAppUrl('https://trackqa.vercel.app/?foo=bar'))
     assert.throws(() => validateAppUrl('https://user:pass@trackqa.vercel.app'))
@@ -103,5 +103,84 @@ test('CLI Tier-1 security hardening', async t => {
 
     // Idempotent on second call
     assert.equal(protectGitIgnore(nestedConfig, subDir), false)
+  })
+
+  await t.test('createCallbackServer accepts CORS-locked POST callback and rejects untrusted origins', async () => {
+    const state = 'a'.repeat(64)
+    const trustedOrigin = 'https://trackqa.vercel.app'
+    const { port, resultPromise, server } = await createCallbackServer({
+      expectedState: state,
+      expectedOrigin: trustedOrigin,
+      allowLocal: false,
+    })
+
+    try {
+      // Untrusted Origin preflight rejected
+      const badPreflight = await fetch(`http://127.0.0.1:${port}/callback`, {
+        method: 'OPTIONS',
+        headers: { Origin: 'https://evil.example' },
+      })
+      assert.equal(badPreflight.status, 403)
+
+      // Trusted Origin preflight allowed
+      const goodPreflight = await fetch(`http://127.0.0.1:${port}/callback`, {
+        method: 'OPTIONS',
+        headers: { Origin: trustedOrigin },
+      })
+      assert.equal(goodPreflight.status, 204)
+      assert.equal(goodPreflight.headers.get('access-control-allow-origin'), trustedOrigin)
+
+      // Untrusted Origin POST rejected without terminating server
+      const badPost = await fetch(`http://127.0.0.1:${port}/callback`, {
+        method: 'POST',
+        headers: { Origin: 'https://evil.example', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state, token: VALID_TOKEN, project_id: VALID_PROJECT_ID, endpoint: VALID_ENDPOINT }),
+      })
+      assert.equal(badPost.status, 403)
+
+      // Trusted Origin POST with valid payload succeeds
+      const [authData, goodPost] = await Promise.all([
+        resultPromise,
+        fetch(`http://127.0.0.1:${port}/callback`, {
+          method: 'POST',
+          headers: { Origin: trustedOrigin, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            state,
+            token: VALID_TOKEN,
+            project_id: VALID_PROJECT_ID,
+            project_name: 'Pilot \x1b[31mApp\x1b[0m',
+            endpoint: VALID_ENDPOINT,
+          }),
+        }),
+      ])
+      assert.equal(goodPost.status, 200)
+      assert.equal(authData.cancelled, false)
+      assert.equal(authData.token, VALID_TOKEN)
+      assert.equal(authData.projectId, VALID_PROJECT_ID)
+      assert.equal(authData.projectName, 'Pilot App')
+      assert.equal(authData.endpoint, VALID_ENDPOINT)
+    } finally {
+      server.close()
+    }
+  })
+
+  await t.test('createCallbackServer preserves GET fallback compatibility for older web sessions', async () => {
+    const state = 'b'.repeat(64)
+    const { port, resultPromise, server } = await createCallbackServer({
+      expectedState: state,
+      expectedOrigin: 'https://trackqa.vercel.app',
+      allowLocal: false,
+    })
+
+    try {
+      const url = `http://127.0.0.1:${port}/callback?state=${state}&token=${VALID_TOKEN}&project_id=${VALID_PROJECT_ID}&project_name=Legacy&endpoint=${encodeURIComponent(VALID_ENDPOINT)}`
+      const [authData, res] = await Promise.all([resultPromise, fetch(url)])
+      assert.equal(res.status, 200)
+      assert.equal(authData.cancelled, false)
+      assert.equal(authData.token, VALID_TOKEN)
+      assert.equal(authData.projectName, 'Legacy')
+    } finally {
+      server.close()
+    }
   })
 })

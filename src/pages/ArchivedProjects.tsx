@@ -17,6 +17,7 @@ import AiIntegrations from '../components/AiIntegrations'
 import { useAuth } from '../contexts/AuthContext'
 import { useProject } from '../contexts/ProjectContext'
 import { supabase } from '../lib/supabase'
+import { PROJECT_PUBLIC_COLUMNS } from '../lib/projectColumns'
 import type { Project, ProjectRole } from '../lib/database.types'
 
 interface ArchivedProjectItem extends Project {
@@ -70,7 +71,7 @@ function ArchivedProjects() {
 
     const { data, error } = await supabase
       .from('project_members')
-      .select('role,project:projects(*)')
+      .select(`role,project:projects(${PROJECT_PUBLIC_COLUMNS})`)
       .eq('user_id', user.id)
 
     if (error) {
