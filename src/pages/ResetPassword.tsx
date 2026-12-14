@@ -1,10 +1,11 @@
-import { Check, Eye, EyeOff, Lock } from 'lucide-react'
+import { Check, Circle, Eye, EyeOff, Lock } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import AuthShowcasePanel from '../components/AuthShowcasePanel'
 import TrackQALogo from '../components/TrackQALogo'
 import { useAuth } from '../contexts/AuthContext'
+import { PASSWORD_REQUIREMENTS, validatePasswordStrength } from '../lib/passwordPolicy'
 
 function ResetPassword() {
   const navigate = useNavigate()
@@ -21,8 +22,9 @@ function ResetPassword() {
     e.preventDefault()
     setError(null)
 
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.')
+    const strengthError = validatePasswordStrength(password)
+    if (strengthError) {
+      setError(strengthError)
       return
     }
     if (password !== confirmPassword) {
@@ -227,6 +229,33 @@ function ResetPassword() {
                   className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-outline"
                   size={16}
                 />
+              </div>
+            </div>
+
+            {/* Password Complexity Checklist */}
+            <div className="rounded-lg border border-outline-variant bg-surface-container-low p-2.5 text-xs">
+              <span className="mb-1.5 block font-bold text-on-surface">
+                Password requirements:
+              </span>
+              <div className="grid grid-cols-2 gap-1">
+                {PASSWORD_REQUIREMENTS.map((req) => {
+                  const met = req.test(password)
+                  return (
+                    <div
+                      key={req.label}
+                      className={`flex items-center gap-1.5 ${
+                        met ? 'text-emerald-700 font-semibold' : 'text-on-surface-variant'
+                      }`}
+                    >
+                      {met ? (
+                        <Check size={13} className="text-emerald-600 shrink-0" />
+                      ) : (
+                        <Circle size={9} className="text-outline shrink-0 opacity-60" />
+                      )}
+                      <span>{req.label}</span>
+                    </div>
+                  )
+                })}
               </div>
             </div>
 

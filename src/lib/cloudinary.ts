@@ -2,6 +2,18 @@ const CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME as string | undefi
 const UPLOAD_PRESET = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET as string | undefined
 
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024 // 50MB, matches the UI copy
+export const MAX_AVATAR_BYTES = 5 * 1024 * 1024 // 5MB avatar cap
+export const ALLOWED_AVATAR_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+])
+
+export interface CloudinaryUploadOptions {
+  resourceType?: 'auto' | 'image'
+  maxBytes?: number
+}
 
 export interface CloudinaryUploadResult {
   url: string
@@ -24,6 +36,7 @@ export function isCloudinaryConfigured() {
 export async function uploadToCloudinary(
   file: File,
   folder: string,
+  options?: CloudinaryUploadOptions,
 ): Promise<CloudinaryUploadResult> {
   if (!CLOUD_NAME || !UPLOAD_PRESET) {
     throw new Error(
@@ -31,16 +44,20 @@ export async function uploadToCloudinary(
     )
   }
 
-  if (file.size > MAX_UPLOAD_BYTES) {
-    throw new Error('File is larger than the 50MB limit.')
+  const maxBytes = options?.maxBytes ?? MAX_UPLOAD_BYTES
+  if (file.size > maxBytes) {
+    const maxMb = Math.max(1, Math.round(maxBytes / (1024 * 1024)))
+    throw new Error(`File is larger than the ${maxMb}MB limit.`)
   }
+
+  const resourceType = options?.resourceType === 'image' ? 'image' : 'auto'
 
   const formData = new FormData()
   formData.append('file', file)
   formData.append('upload_preset', UPLOAD_PRESET)
   formData.append('folder', folder)
 
-  const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/auto/upload`, {
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/${resourceType}/upload`, {
     method: 'POST',
     body: formData,
   })

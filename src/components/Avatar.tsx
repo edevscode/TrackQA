@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react'
+import { isAllowedAvatarUrl } from '../lib/attachmentUrl'
+
+const CLOUDINARY_CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME as string | undefined
 
 const TONES = [
   'bg-primary-container text-on-primary-container',
@@ -34,16 +37,17 @@ interface AvatarProps {
 }
 
 function Avatar({ name, avatarUrl, size = 36, className = '' }: AvatarProps) {
+  const safeAvatarUrl = isAllowedAvatarUrl(avatarUrl, CLOUDINARY_CLOUD_NAME) ? avatarUrl : null
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     setFailed(false)
-  }, [avatarUrl])
+  }, [safeAvatarUrl])
 
-  if (avatarUrl && !failed) {
+  if (safeAvatarUrl && !failed) {
     return (
       <img
-        src={avatarUrl}
+        src={safeAvatarUrl}
         alt={name ?? 'Avatar'}
         width={size}
         height={size}

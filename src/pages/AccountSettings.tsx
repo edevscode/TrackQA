@@ -1,5 +1,5 @@
 import LoadError from '../components/LoadError'
-import { Bell, ChevronRight, Lock, Mail, Pencil, Upload, User } from 'lucide-react'
+import { Bell, Check, ChevronRight, Circle, Lock, Mail, Pencil, Upload, User } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent, RefObject } from 'react'
 import Avatar from '../components/Avatar'
@@ -12,7 +12,8 @@ import {
   invalidateAccountSettingsCache,
   queryCache,
 } from '../lib/cache'
-import { uploadToCloudinary } from '../lib/cloudinary'
+import { uploadToCloudinary, MAX_AVATAR_BYTES, ALLOWED_AVATAR_MIME_TYPES } from '../lib/cloudinary'
+import { PASSWORD_REQUIREMENTS, validatePasswordStrength } from '../lib/passwordPolicy'
 import { supabase } from '../lib/supabase'
 import type { NotificationPreferences } from '../lib/database.types'
 
@@ -138,8 +139,12 @@ function AccountSettings() {
     e.target.value = ''
     if (!file || !user) return
 
-    if (!file.type.startsWith('image/')) {
-      setAvatarError('Please choose an image file.')
+    if (!ALLOWED_AVATAR_MIME_TYPES.has(file.type)) {
+      setAvatarError('Please choose a JPEG, PNG, WebP, or GIF image.')
+      return
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      setAvatarError('Avatar image must be 5 MB or smaller.')
       return
     }
 
@@ -147,7 +152,10 @@ function AccountSettings() {
     setAvatarError(null)
 
     try {
-      const result = await uploadToCloudinary(file, `trackqa/avatars/${user.id}`)
+      const result = await uploadToCloudinary(file, `trackqa/avatars/${user.id}`, {
+        resourceType: 'image',
+        maxBytes: MAX_AVATAR_BYTES,
+      })
       const { error } = await supabase
         .from('profiles')
         .update({ avatar_url: result.url })
@@ -179,8 +187,9 @@ function AccountSettings() {
 
   const handleChangePassword = async (e: FormEvent) => {
     e.preventDefault()
-    if (newPassword.length < 8) {
-      setPasswordError('Password must be at least 8 characters.')
+    const strengthError = validatePasswordStrength(newPassword)
+    if (strengthError) {
+      setPasswordError(strengthError)
       return
     }
     if (newPassword !== confirmPassword) {
@@ -295,7 +304,7 @@ function AccountSettings() {
                         <input
                           ref={avatarInputRef}
                           type="file"
-                          accept="image/*"
+                          accept="image/jpeg,image/png,image/webp,image/gif"
                           onChange={handleAvatarChange}
                           className="hidden"
                         />
@@ -491,6 +500,32 @@ function AccountSettings() {
                           onChange={(e) => setConfirmPassword(e.target.value)}
                           className={inputClass}
                         />
+                      </div>
+                    </div>
+
+                    <div className="rounded border border-outline-variant bg-surface-container-low p-xs text-xs">
+                      <span className="mb-1 block font-bold text-on-surface">
+                        Password requirements:
+                      </span>
+                      <div className="grid grid-cols-2 gap-1">
+                        {PASSWORD_REQUIREMENTS.map((req) => {
+                          const met = req.test(newPassword)
+                          return (
+                            <div
+                              key={req.label}
+                              className={`flex items-center gap-1.5 ${
+                                met ? 'text-emerald-700 font-semibold' : 'text-on-surface-variant'
+                              }`}
+                            >
+                              {met ? (
+                                <Check size={13} className="text-emerald-600 shrink-0" />
+                              ) : (
+                                <Circle size={9} className="text-outline shrink-0 opacity-60" />
+                              )}
+                              <span>{req.label}</span>
+                            </div>
+                          )
+                        })}
                       </div>
                     </div>
 

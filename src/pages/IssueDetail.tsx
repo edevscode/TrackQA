@@ -1284,21 +1284,25 @@ function IssueDetail() {
                     <span className="font-mono text-code-xs text-outline">
                       {attachments.length} {attachments.length === 1 ? 'FILE' : 'FILES'}
                     </span>
-                    <button
-                      type="button"
-                      disabled={uploadingAttachment}
-                      onClick={() => attachmentInputRef.current?.click()}
-                      className="inline-flex items-center gap-xs rounded border border-outline-variant bg-surface-container-low px-xs py-0.5 font-mono text-code-xs font-semibold text-on-surface hover:bg-surface-container transition-colors disabled:opacity-50"
-                    >
-                      <UploadCloud size={12} />
-                      <span>{uploadingAttachment ? 'UPLOADING…' : 'UPLOAD'}</span>
-                    </button>
-                    <input
-                      ref={attachmentInputRef}
-                      type="file"
-                      className="hidden"
-                      onChange={handleUploadAttachment}
-                    />
+                    {canManageIssue && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={uploadingAttachment}
+                          onClick={() => attachmentInputRef.current?.click()}
+                          className="inline-flex items-center gap-xs rounded border border-outline-variant bg-surface-container-low px-xs py-0.5 font-mono text-code-xs font-semibold text-on-surface hover:bg-surface-container transition-colors disabled:opacity-50"
+                        >
+                          <UploadCloud size={12} />
+                          <span>{uploadingAttachment ? 'UPLOADING…' : 'UPLOAD'}</span>
+                        </button>
+                        <input
+                          ref={attachmentInputRef}
+                          type="file"
+                          className="hidden"
+                          onChange={handleUploadAttachment}
+                        />
+                      </>
+                    )}
                   </div>
                 </div>
 

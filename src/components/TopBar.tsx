@@ -23,6 +23,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useProject } from '../contexts/ProjectContext'
 import { useSidebar } from '../contexts/SidebarContext'
 import { useRealtimeSync } from '../hooks/useRealtimeSync'
+import { buildIssueSearchOrFilter, parseSearchIssueNumber } from '../lib/searchFilter'
 import { supabase } from '../lib/supabase'
 import type { IssuePriority, IssueStatus } from '../lib/database.types'
 
@@ -110,15 +111,16 @@ function TopBar() {
 
     const timer = setTimeout(async () => {
       const q = searchQuery.trim()
-      const issueNum = parseInt(q.replace(/^[^\d]*/, ''), 10)
+      const issueNum = parseSearchIssueNumber(q)
 
       let builder = supabase
         .from('issues')
         .select('id, issue_number, title, status, priority')
         .eq('project_id', currentProject.id)
 
-      if (!isNaN(issueNum) && issueNum > 0) {
-        builder = builder.or(`title.ilike.%${q}%,issue_number.eq.${issueNum}`)
+      if (issueNum !== null) {
+        const orFilter = buildIssueSearchOrFilter(q, issueNum)
+        builder = orFilter ? builder.or(orFilter) : builder.eq('issue_number', issueNum)
       } else {
         builder = builder.ilike('title', `%${q}%`)
       }

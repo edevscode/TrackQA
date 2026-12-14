@@ -26,6 +26,16 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined)
 
+const CURRENT_PROJECT_STORAGE_KEY = 'trackqa:currentProjectId'
+
+function clearStoredProjectSelection() {
+  try {
+    localStorage.removeItem(CURRENT_PROJECT_STORAGE_KEY)
+  } catch {
+    // Ignore storage access errors in restricted browsing modes.
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
@@ -33,8 +43,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const activeUserId = useRef<string | null>(null)
 
   const acceptSession = (next: Session | null) => {
+    const prevId = activeUserId.current
     const nextId = next?.user.id ?? null
-    if (activeUserId.current !== nextId) {
+    if (prevId !== nextId) {
+      // Clear remembered project on sign-out or account switch, while keeping it
+      // across page reloads during initial session hydration (prevId === null).
+      if (prevId !== null) {
+        clearStoredProjectSelection()
+      }
       activeUserId.current = nextId
       queryCache.setIdentity(nextId)
       clearIssueDraft()
@@ -117,6 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const signOut = async () => {
+    clearStoredProjectSelection()
     await supabase.auth.signOut()
   }
 

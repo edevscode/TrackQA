@@ -220,7 +220,7 @@ function ArchivedProjects() {
       ) : (
         <div className="flex flex-col gap-sm">
           {archivedList.map((project) => {
-            const isOwner = user?.id ? project.owner_id === user.id : false
+            const isOwner = project.connection_role === 'OWNER'
             const isRestoring = restoringId === project.id
             const isDeleting = deletingId === project.id
             const projectAnchor = `[${project.key}]`
@@ -266,18 +266,18 @@ function ArchivedProjects() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-xs pt-xs border-t border-outline-variant sm:border-0 sm:pt-0">
-                  <button
-                    type="button"
-                    disabled={isRestoring || isDeleting}
-                    onClick={() => handleRestore(project)}
-                    className="inline-flex items-center gap-xs rounded bg-primary px-md py-xs text-label-md font-semibold text-on-primary hover:bg-primary-container transition-colors disabled:opacity-50"
-                  >
-                    <ArchiveRestore size={14} />
-                    <span>{isRestoring ? 'Restoring…' : 'Restore Project'}</span>
-                  </button>
+                {isOwner && (
+                  <div className="flex items-center gap-xs pt-xs border-t border-outline-variant sm:border-0 sm:pt-0">
+                    <button
+                      type="button"
+                      disabled={isRestoring || isDeleting}
+                      onClick={() => handleRestore(project)}
+                      className="inline-flex items-center gap-xs rounded bg-primary px-md py-xs text-label-md font-semibold text-on-primary hover:bg-primary-container transition-colors disabled:opacity-50"
+                    >
+                      <ArchiveRestore size={14} />
+                      <span>{isRestoring ? 'Restoring…' : 'Restore Project'}</span>
+                    </button>
 
-                  {isOwner && (
                     <button
                       type="button"
                       disabled={isRestoring || isDeleting}
@@ -287,8 +287,8 @@ function ArchivedProjects() {
                       <Trash2 size={14} />
                       <span>{isDeleting ? 'Deleting…' : 'Delete'}</span>
                     </button>
-                  )}
-                </div>
+                  </div>
+                )}
                 <ArchivedConnections project={project} userId={user?.id ?? ''} />
               </div>
             )

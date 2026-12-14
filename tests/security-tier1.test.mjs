@@ -2,7 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { safeRedirect } from '../src/lib/safeRedirect.ts'
-import { isAllowedLegacyCloudinaryUrl } from '../src/lib/attachmentUrl.ts'
+import { isAllowedAvatarUrl, isAllowedLegacyCloudinaryUrl } from '../src/lib/attachmentUrl.ts'
+import { isPasswordStrong, validatePasswordStrength } from '../src/lib/passwordPolicy.ts'
+import {
+  buildIssueSearchOrFilter,
+  parseSearchIssueNumber,
+  sanitizePostgrestOrValue,
+} from '../src/lib/searchFilter.ts'
 
 test('safeRedirect permits relative app paths and blocks external or malformed targets', () => {
   assert.equal(safeRedirect('/dashboard'), '/dashboard')
@@ -72,4 +78,69 @@ test('frontend project queries explicitly exclude access_code from shared projec
     const content = readFileSync(new URL(file, import.meta.url), 'utf8')
     assert.doesNotMatch(content, /projects\(\*\)/, `${file} must not select projects(*)`)
   }
+})
+
+test('passwordPolicy enforces consistent strength rules across SignUp, ResetPassword, and AccountSettings', () => {
+  assert.equal(isPasswordStrong('TrackQA!2026'), true)
+  assert.equal(validatePasswordStrength('TrackQA!2026'), null)
+
+  for (const weak of ['short1!', 'alllower1!', 'NoDigits!!', 'NoSpecial1', '']) {
+    assert.equal(isPasswordStrong(weak), false, `Expected "${weak}" to be rejected`)
+    assert.ok(validatePasswordStrength(weak), `Expected error message for "${weak}"`)
+  }
+})
+
+test('isAllowedAvatarUrl permits trusted avatar hosts and blocks arbitrary or unsafe URLs', () => {
+  assert.equal(
+    isAllowedAvatarUrl('https://res.cloudinary.com/my-cloud/image/upload/v1/avatar.webp', 'my-cloud'),
+    true,
+  )
+  assert.equal(
+    isAllowedAvatarUrl('https://lh3.googleusercontent.com/a/ACg8ocK_example=s96-c', 'my-cloud'),
+    true,
+  )
+  assert.equal(
+    isAllowedAvatarUrl('https://mzeuimqfrswrwoaqjdmp.supabase.co/storage/v1/object/public/avatars/u1.png', 'my-cloud'),
+    true,
+  )
+
+  for (const bad of [
+    null,
+    undefined,
+    '',
+    'http://res.cloudinary.com/my-cloud/image/upload/v1/avatar.png',
+    'https://res.cloudinary.com/other-cloud/image/upload/v1/avatar.png',
+    'https://evil.example/tracker.png',
+    'https://mzeuimqfrswrwoaqjdmp.supabase.co/storage/v1/object/public/issue-attachments/secret.png',
+    'https://mzeuimqfrswrwoaqjdmp.supabase.co/storage/v1/object/public/avatars/',
+    'https://user@lh3.googleusercontent.com/a/example',
+    'https://lh3.googleusercontent.com:8443/a/example',
+    'javascript:alert(1)',
+    'data:image/svg+xml,<svg/>',
+  ]) {
+    assert.equal(isAllowedAvatarUrl(bad, 'my-cloud'), false, `Expected "${bad}" to be rejected`)
+  }
+})
+
+test('searchFilter strips PostgREST .or() metacharacters and bounds issue number parsing', () => {
+  assert.equal(parseSearchIssueNumber('#42'), 42)
+  assert.equal(parseSearchIssueNumber('QA-108'), 108)
+  assert.equal(parseSearchIssueNumber('login bug'), null)
+  assert.equal(parseSearchIssueNumber('0'), null)
+  assert.equal(parseSearchIssueNumber('999999999999'), null)
+
+  assert.equal(
+    sanitizePostgrestOrValue('12,status.eq.DONE'),
+    '12 status.eq.DONE',
+  )
+  assert.equal(
+    buildIssueSearchOrFilter('QA-42', 42),
+    'title.ilike.%QA-42%,issue_number.eq.42',
+  )
+
+  const injected = buildIssueSearchOrFilter('12),or(priority.eq.URGENT,"x\\y")', 12)
+  assert.equal(injected, 'title.ilike.%12 or priority.eq.URGENT x y%,issue_number.eq.12')
+  // Only the single comma separating our two intended clauses is allowed.
+  assert.equal(injected.split(',').length, 2)
+  assert.doesNotMatch(injected, /[()"\\]/)
 })
