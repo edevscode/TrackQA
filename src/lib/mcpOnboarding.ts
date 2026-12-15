@@ -81,19 +81,19 @@ export function mcpPromptGuides(project: { key?: string | null; name?: string | 
       id: 'verify',
       label: 'Verify Connection',
       hint: 'Read-only check — confirms your AI is connected to this exact project and catches stale IDE tokens.',
-      prompt: `Check my TrackQA MCP connection using trackqa_connection_status and trackqa_list_projects. Confirm whether I am connected to ${projectLabel}. If you get Unauthorized or a different project, remind me to refresh MCP servers or reload my IDE.`,
+      prompt: `Check my TrackQA MCP connection and confirm whether I am connected to ${projectLabel}. If you get an Unauthorized error or a different project, remind me to refresh MCP servers or reload my IDE.`,
     },
     {
       id: 'issues',
       label: 'List Open Issues',
       hint: 'Fetches open issues in this project and summarizes what to prioritize next.',
-      prompt: `Use TrackQA MCP to list open issues in ${projectLabel} and summarize the highest-priority bugs I should work on first.`,
+      prompt: `List the open issues in ${projectLabel} from TrackQA and summarize the highest-priority bugs I should work on first.`,
     },
     {
       id: 'finding',
       label: 'Submit Finding',
       hint: 'Guides your AI to submit structured, evidence-backed findings for human QA review.',
-      prompt: `Inspect this workspace for bugs in [describe feature or area]. For any real defect you verify in code, submit a structured finding to TrackQA using trackqa_submit_finding with clear steps to reproduce, expected vs actual results, and file/line evidence.`,
+      prompt: `Inspect this workspace for bugs in [describe feature or area]. For any real defect you verify in code, submit a structured finding to TrackQA with clear steps to reproduce, expected vs actual results, and file/line evidence.`,
     },
   ]
 }
