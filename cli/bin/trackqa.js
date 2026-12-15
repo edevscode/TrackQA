@@ -33,7 +33,7 @@ async function main() {
       process.exit(0)
     }
     if (arg === '--version' || arg === '-v') {
-      console.log('trackqa v0.2.6')
+      console.log('trackqa v0.2.7')
       process.exit(0)
     }
     if ((arg === '--project' || arg === '-p') && i + 1 < args.length) {
