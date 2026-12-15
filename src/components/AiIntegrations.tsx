@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Terminal, Copy, Check } from 'lucide-react'
+import { Terminal, Copy, Check, MessageSquare } from 'lucide-react'
 import ConfirmModal from './ConfirmModal'
 import { supabase } from '../lib/supabase'
-import { connectionFields, connectionStatus, mcpSetupCommand } from '../lib/mcpOnboarding'
+import { connectionFields, connectionStatus, mcpPromptGuides, mcpSetupCommand } from '../lib/mcpOnboarding'
+import type { McpPromptGuideId } from '../lib/mcpOnboarding'
 import { isActiveConnection, verifyConnectionRevoked } from '../lib/mcpConnections'
 import type { McpConnection, Project, ProjectRole } from '../lib/database.types'
 import type { ProjectSettingsMember } from '../lib/cache'
@@ -28,6 +29,8 @@ export default function AiIntegrations({ project, userId, role, members, managem
   const [operation, setOperation] = useState<Operation | null>(null)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [selectedPromptId, setSelectedPromptId] = useState<McpPromptGuideId>('verify')
+  const [copiedPromptId, setCopiedPromptId] = useState<McpPromptGuideId | null>(null)
   const [now, setNow] = useState(Date.now)
 
   const active = useRef(true)
@@ -124,6 +127,8 @@ export default function AiIntegrations({ project, userId, role, members, managem
   }
 
   const setupCommand = mcpSetupCommand(project.id)
+  const promptGuides = mcpPromptGuides({ key: project.key, name: project.name })
+  const activePrompt = promptGuides.find(item => item.id === selectedPromptId) ?? promptGuides[0]
 
   async function copyCommand() {
     if (!setupCommand) return
@@ -131,6 +136,18 @@ export default function AiIntegrations({ project, userId, role, members, managem
       await navigator.clipboard.writeText(setupCommand)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Fail closed
+    }
+  }
+
+  async function copyPrompt(guideId: McpPromptGuideId, text: string) {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopiedPromptId(guideId)
+      setTimeout(() => {
+        setCopiedPromptId(prev => (prev === guideId ? null : prev))
+      }, 2000)
     } catch {
       // Fail closed
     }
@@ -172,7 +189,7 @@ export default function AiIntegrations({ project, userId, role, members, managem
           </div>
 
           <p className="text-body-sm text-on-surface-variant">
-            Run this command in your workspace. Your browser will open locked to this project for confirmation, and your installed AI assistants will be configured automatically.
+            Run this command in your system terminal (Command Prompt, PowerShell, or Terminal) inside your project folder. Your browser will open locked to this project for confirmation, and your installed AI assistants will be configured automatically.
           </p>
 
           <div className="flex items-center justify-between gap-sm rounded-lg border border-outline-variant bg-surface-container-lowest p-sm sm:p-md">
@@ -190,10 +207,10 @@ export default function AiIntegrations({ project, userId, role, members, managem
             </button>
           </div>
 
-          <div className="grid gap-2 border-t border-outline-variant/60 pt-sm text-body-xs text-on-surface-variant sm:grid-cols-3">
+          <div className="grid gap-3 border-t border-outline-variant/60 pt-sm text-xs text-on-surface-variant sm:grid-cols-3">
             <div className="flex items-start gap-2">
               <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-container-highest text-xs font-bold text-on-surface">1</span>
-              <span>Run the copied command in your terminal</span>
+              <span>Run the command in your system terminal (not a restricted IDE terminal)</span>
             </div>
             <div className="flex items-start gap-2">
               <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-container-highest text-xs font-bold text-on-surface">2</span>
@@ -201,7 +218,59 @@ export default function AiIntegrations({ project, userId, role, members, managem
             </div>
             <div className="flex items-start gap-2">
               <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-container-highest text-xs font-bold text-on-surface">3</span>
-              <span>AI assistants are configured automatically</span>
+              <span>Refresh MCP servers or reload your AI IDE if it was already open</span>
+            </div>
+          </div>
+
+          <div className="space-y-sm border-t border-outline-variant/60 pt-md">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <MessageSquare className="h-4 w-4 text-primary" />
+                <h4 className="text-body-md font-semibold text-on-surface">Verify &amp; Use in Your AI Chat</h4>
+              </div>
+              <div role="tablist" aria-label="AI chat prompt guides" className="flex flex-wrap gap-1.5">
+                {promptGuides.map(guide => {
+                  const selected = guide.id === activePrompt.id
+                  return (
+                    <button
+                      key={guide.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => setSelectedPromptId(guide.id)}
+                      className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        selected
+                          ? 'bg-primary text-on-primary'
+                          : 'border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                      }`}
+                    >
+                      {guide.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <p className="text-xs text-on-surface-variant">
+              Paste this into your AI assistant chat (Antigravity, Claude Code, VS Code, Windsurf, or Codex) so it can verify the connection for you.
+            </p>
+
+            <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-sm sm:p-md space-y-sm">
+              <p className="text-body-sm leading-relaxed text-on-surface select-all break-words">
+                {activePrompt.prompt}
+              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-outline-variant/50 pt-xs">
+                <span className="text-xs text-on-surface-variant">{activePrompt.hint}</span>
+                <button
+                  type="button"
+                  onClick={() => void copyPrompt(activePrompt.id, activePrompt.prompt)}
+                  aria-label={`Copy ${activePrompt.label} prompt`}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-outline-variant bg-surface px-sm py-xs text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors"
+                >
+                  {copiedPromptId === activePrompt.id ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedPromptId === activePrompt.id ? 'Copied prompt' : 'Copy prompt'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

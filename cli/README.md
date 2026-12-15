@@ -12,10 +12,10 @@ npx trackqa setup --project <project-id>
 
 ## How It Works
 
-1. **Browser Authorization**: Launches a short-lived loopback server on `127.0.0.1` and opens your browser to confirm project authorization.
-2. **Client Discovery**: Automatically detects installed AI coding assistants on your system.
-3. **Safe Configuration**: Registers the project-scoped TrackQA MCP server without modifying unrelated settings or exposing credentials in Git.
-4. **Done**: Your AI assistant can immediately inspect issues and file findings for human QA review.
+1. **System Terminal**: Run the copied command in your system terminal (Command Prompt, PowerShell, or Terminal) inside your project folder.
+2. **Browser Authorization**: Launches a short-lived loopback server on `127.0.0.1` and opens your browser locked to that specific project for confirmation.
+3. **Safe Configuration**: Automatically detects installed AI coding assistants and writes the project-scoped TrackQA MCP config without exposing credentials in Git.
+4. **Reload & Verify**: If your AI IDE was already open, refresh MCP servers or reload the window, then paste the Verify Connection prompt from Project Settings into your AI chat.
 
 ## Supported Clients
 

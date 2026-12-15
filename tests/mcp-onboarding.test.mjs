@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   isValidProjectId,
+  mcpPromptGuides,
   mcpSetup,
   mcpSetupCommand,
   resolveAuthorizeProjectSelection,
@@ -124,4 +125,26 @@ test('resolveAuthorizeProjectSelection strictly requires a matching owned projec
   assert.deepEqual(resolveAuthorizeProjectSelection(eligible, unknownUuid), { status: 'unavailable', selectedId: '' })
   assert.deepEqual(resolveAuthorizeProjectSelection(eligible, 'malformed-id'), { status: 'unavailable', selectedId: '' })
   assert.deepEqual(resolveAuthorizeProjectSelection([], PROJECT), { status: 'unavailable', selectedId: '' })
+})
+
+test('mcpPromptGuides generates sanitized, project-scoped read-only verification and workflow prompts without secrets', () => {
+  const guides = mcpPromptGuides({ key: 'ISMSI', name: 'Municipal\nSafety\tSystem' })
+  assert.deepEqual(guides.map(g => g.id), ['verify', 'issues', 'finding'])
+
+  const verify = guides[0]
+  assert.match(verify.prompt, /trackqa_connection_status/)
+  assert.match(verify.prompt, /trackqa_list_projects/)
+  assert.match(verify.prompt, /\[ISMSI\] Municipal Safety System/)
+  assert.match(verify.prompt, /refresh MCP servers or reload my IDE/i)
+  assert.doesNotMatch(verify.prompt, /[\r\n\t]|tqm_|Bearer/)
+
+  const issues = guides[1]
+  assert.match(issues.prompt, /\[ISMSI\] Municipal Safety System/)
+
+  const finding = guides[2]
+  assert.match(finding.prompt, /trackqa_submit_finding/)
+
+  // Missing key/name falls back cleanly without ugly brackets
+  const fallback = mcpPromptGuides({ key: '', name: '   ' })
+  assert.match(fallback[0].prompt, /connected to this project\./)
 })

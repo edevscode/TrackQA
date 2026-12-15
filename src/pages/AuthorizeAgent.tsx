@@ -256,9 +256,12 @@ export default function AuthorizeAgent() {
               <h3 className="mt-md text-title-md font-semibold text-on-surface">Authorized!</h3>
               <p className="mt-xs text-body-sm text-on-surface-variant">
                 {usePostCallback
-                  ? 'Credentials were sent directly to your terminal. You can close this tab.'
+                  ? 'Credentials were sent to your terminal. Once setup finishes, you can close this tab and your terminal window.'
                   : 'Returning to your terminal to configure your AI assistants…'}
               </p>
+              <div className="mt-md rounded-lg border border-outline-variant bg-surface p-sm text-left text-xs text-on-surface-variant">
+                <span className="font-semibold text-on-surface">Next step:</span> If your AI IDE was already open, refresh <span className="font-medium text-on-surface">MCP Servers</span> or reload the IDE window so it picks up the new project connection.
+              </div>
             </div>
           ) : (
             <>
