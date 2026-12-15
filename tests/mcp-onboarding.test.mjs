@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mcpSetup, connectionStatus, connectionFields, mcpTools, clientConfigSnippet } from '../src/lib/mcpOnboarding.ts'
+import {
+  mcpSetup,
+  mcpSetupCommand,
+  resolveAuthorizeProjectSelection,
+  connectionStatus,
+  connectionFields,
+  mcpTools,
+  clientConfigSnippet,
+} from '../src/lib/mcpOnboarding.ts'
 import { isActiveConnection, verifyConnectionRevoked } from '../src/lib/mcpConnections.ts'
 
 const PROJECT = '11111111-1111-4111-8111-111111111111'
@@ -83,4 +91,36 @@ test('clientConfigSnippet produces correct client configurations without literal
   assert.match(generic, /Endpoint: https:\/\/project\.supabase\.co\/functions\/v1\/trackqa-mcp/)
   assert.match(generic, /Header: Authorization: Bearer <TOKEN>/)
   assert.match(generic, new RegExp(`Environment: ${setup.envVar}=<TOKEN>`))
+})
+
+test('mcpSetupCommand emits project-scoped command for valid UUIDs and falls back safely', () => {
+  assert.equal(mcpSetupCommand(PROJECT), `npx trackqa setup --project ${PROJECT}`)
+  assert.equal(mcpSetupCommand(`  ${PROJECT.toUpperCase()}  `), `npx trackqa setup --project ${PROJECT}`)
+  for (const invalid of [undefined, null, '', '   ', 'not-a-uuid', `${PROJECT} && rm -rf /`, '$(whoami)']) {
+    assert.equal(mcpSetupCommand(invalid), 'npx trackqa setup')
+  }
+})
+
+test('resolveAuthorizeProjectSelection pre-selects matching owned project and refuses silent fallback on mismatch', () => {
+  const eligible = [
+    { id: PROJECT, name: 'Alpha' },
+    { id: OTHER, name: 'Beta' },
+  ]
+
+  // Plain `npx trackqa setup` without --project preserves default selection of first eligible project
+  assert.deepEqual(resolveAuthorizeProjectSelection(eligible, null), { status: 'default', selectedId: PROJECT })
+  assert.deepEqual(resolveAuthorizeProjectSelection(eligible, '   '), { status: 'default', selectedId: PROJECT })
+
+  // Valid --project matching an owned project (case-insensitive) pre-selects it cleanly
+  assert.deepEqual(resolveAuthorizeProjectSelection(eligible, OTHER), { status: 'matched', selectedId: OTHER })
+  assert.deepEqual(resolveAuthorizeProjectSelection(eligible, OTHER.toUpperCase()), { status: 'matched', selectedId: OTHER })
+
+  // Unowned, archived, nonexistent, or malformed --project MUST NOT silently select eligible[0]
+  const unknownUuid = '99999999-9999-4999-8999-999999999999'
+  assert.deepEqual(resolveAuthorizeProjectSelection(eligible, unknownUuid), { status: 'unavailable', selectedId: '' })
+  assert.deepEqual(resolveAuthorizeProjectSelection(eligible, 'malformed-id'), { status: 'unavailable', selectedId: '' })
+
+  // No eligible projects returns empty regardless of query param
+  assert.deepEqual(resolveAuthorizeProjectSelection([], PROJECT), { status: 'empty', selectedId: '' })
+  assert.deepEqual(resolveAuthorizeProjectSelection([], null), { status: 'empty', selectedId: '' })
 })

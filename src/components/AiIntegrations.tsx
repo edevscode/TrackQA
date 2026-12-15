@@ -2,14 +2,13 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Terminal, Copy, Check } from 'lucide-react'
 import ConfirmModal from './ConfirmModal'
 import { supabase } from '../lib/supabase'
-import { connectionFields, connectionStatus } from '../lib/mcpOnboarding'
+import { connectionFields, connectionStatus, mcpSetupCommand } from '../lib/mcpOnboarding'
 import { isActiveConnection, verifyConnectionRevoked } from '../lib/mcpConnections'
 import type { McpConnection, Project, ProjectRole } from '../lib/database.types'
 import type { ProjectSettingsMember } from '../lib/cache'
 
 type Operation = { type: 'enable'; enabled: boolean } | { type: 'revoke'; connection: McpConnection }
 const pageSize = 10
-const SETUP_COMMAND = 'npx trackqa setup'
 
 export default function AiIntegrations({ project, userId, role, members, managementOnly = false }: {
   project: Project; userId: string; role: ProjectRole | null; members: ProjectSettingsMember[]; managementOnly?: boolean
@@ -124,9 +123,11 @@ export default function AiIntegrations({ project, userId, role, members, managem
     }
   }
 
+  const setupCommand = mcpSetupCommand(project.id)
+
   async function copyCommand() {
     try {
-      await navigator.clipboard.writeText(SETUP_COMMAND)
+      await navigator.clipboard.writeText(setupCommand)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch {
@@ -158,18 +159,24 @@ export default function AiIntegrations({ project, userId, role, members, managem
 
       {!access.archived && access.enabled && (
         <div className="space-y-md rounded-xl border border-outline-variant bg-surface-container-low p-md sm:p-lg">
-          <div className="flex items-center gap-2">
-            <Terminal className="h-5 w-5 text-primary" />
-            <h3 className="text-title-md font-semibold text-on-surface">Connect AI Agent</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Terminal className="h-5 w-5 text-primary" />
+              <h3 className="text-title-md font-semibold text-on-surface">Connect AI Agent</h3>
+            </div>
+            <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-outline-variant bg-surface-container-lowest px-2 py-0.5 text-label-sm font-medium text-on-surface-variant">
+              <span className="font-mono font-semibold text-primary">[{project.key}]</span>
+              <span className="truncate max-w-[220px]">{project.name}</span>
+            </span>
           </div>
 
           <p className="text-body-sm text-on-surface-variant">
-            Run the setup command in your workspace. Your browser will open to confirm project authorization, and your installed AI assistants will be configured automatically.
+            Run this command in your workspace. Your browser will open with this project pre-selected for confirmation, and your installed AI assistants will be configured automatically.
           </p>
 
           <div className="flex items-center justify-between gap-sm rounded-lg border border-outline-variant bg-surface-container-lowest p-sm sm:p-md">
-            <code className="min-w-0 font-mono text-body-md font-semibold text-on-surface selection:bg-primary/20">
-              {SETUP_COMMAND}
+            <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-body-sm sm:text-body-md font-semibold text-on-surface selection:bg-primary/20">
+              {setupCommand}
             </code>
             <button
               type="button"
@@ -184,15 +191,15 @@ export default function AiIntegrations({ project, userId, role, members, managem
 
           <div className="grid gap-2 border-t border-outline-variant/60 pt-sm text-body-xs text-on-surface-variant sm:grid-cols-3">
             <div className="flex items-start gap-2">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-container-highest text-[11px] font-bold text-on-surface">1</span>
-              <span>Run <code className="font-mono text-on-surface">npx trackqa setup</code> in terminal</span>
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-container-highest text-xs font-bold text-on-surface">1</span>
+              <span>Run the copied command in your terminal</span>
             </div>
             <div className="flex items-start gap-2">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-container-highest text-[11px] font-bold text-on-surface">2</span>
-              <span>Authorize project in your browser</span>
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-container-highest text-xs font-bold text-on-surface">2</span>
+              <span>Confirm project authorization in your browser</span>
             </div>
             <div className="flex items-start gap-2">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-container-highest text-[11px] font-bold text-on-surface">3</span>
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-container-highest text-xs font-bold text-on-surface">3</span>
               <span>AI assistants are configured automatically</span>
             </div>
           </div>

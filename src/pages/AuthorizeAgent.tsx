@@ -4,10 +4,12 @@ import { Bot, CheckCircle2, AlertCircle, ShieldCheck } from 'lucide-react'
 import TrackQALogo from '../components/TrackQALogo'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
-import { mcpSetup } from '../lib/mcpOnboarding'
+import { mcpSetup, resolveAuthorizeProjectSelection } from '../lib/mcpOnboarding'
+import type { AuthorizeProjectSelection } from '../lib/mcpOnboarding'
 
 interface EligibleProject {
   id: string
+  key: string
   name: string
   mcp_enabled: boolean
 }
@@ -31,22 +33,26 @@ export default function AuthorizeAgent() {
   const [loading, setLoading] = useState(true)
   const [projects, setProjects] = useState<EligibleProject[]>([])
   const [selectedProjectId, setSelectedProjectId] = useState<string>('')
+  const [projectMatchStatus, setProjectMatchStatus] = useState<AuthorizeProjectSelection['status']>('empty')
+  const [showProjectPicker, setShowProjectPicker] = useState(false)
   const [authorizing, setAuthorizing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [authorized, setAuthorized] = useState(false)
 
   useEffect(() => {
     if (!user) return
+    let active = true
     async function loadProjects() {
       try {
         setLoading(true)
         const { data, error: queryError } = await supabase
           .from('project_members')
-          .select('project_id, role, projects(id, name, mcp_enabled, archived)')
+          .select('project_id, role, projects(id, key, name, mcp_enabled, archived)')
           .eq('user_id', user!.id)
           .eq('role', 'OWNER')
 
         if (queryError) throw queryError
+        if (!active) return
 
         const eligible: EligibleProject[] = []
         for (const row of data || []) {
@@ -55,24 +61,31 @@ export default function AuthorizeAgent() {
           if (proj && !proj.archived) {
             eligible.push({
               id: proj.id,
+              key: proj.key,
               name: proj.name,
               mcp_enabled: proj.mcp_enabled,
             })
           }
         }
+        eligible.sort((a, b) => a.name.localeCompare(b.name))
 
+        const resolved = resolveAuthorizeProjectSelection(eligible, projectParam)
         setProjects(eligible)
-        if (eligible.length > 0) {
-          const matched = projectParam && eligible.find(p => p.id === projectParam)
-          setSelectedProjectId(matched ? matched.id : eligible[0].id)
-        }
+        setProjectMatchStatus(resolved.status)
+        setSelectedProjectId(resolved.selectedId)
+        setShowProjectPicker(false)
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Could not load your projects.')
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Could not load your projects.')
+        }
       } finally {
-        setLoading(false)
+        if (active) {
+          setLoading(false)
+        }
       }
     }
     void loadProjects()
+    return () => { active = false }
   }, [user, projectParam])
 
   const selectedProject = projects.find(p => p.id === selectedProjectId)
@@ -274,30 +287,86 @@ export default function AuthorizeAgent() {
                 </div>
               ) : (
                 <div className="mt-lg flex flex-col gap-md">
-                  <div>
-                    <label htmlFor="project-select" className="mb-1.5 block text-label-md font-semibold text-on-surface">
-                      Project
-                    </label>
-                    <select
-                      id="project-select"
-                      value={selectedProjectId}
-                      onChange={e => setSelectedProjectId(e.target.value)}
-                      disabled={authorizing}
-                      className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3.5 py-2.5 text-body-md text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all disabled:opacity-50"
+                  {projectMatchStatus === 'unavailable' && (
+                    <div
+                      role="alert"
+                      className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-sm text-body-xs text-amber-900"
                     >
-                      {projects.map(p => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                      The project from your setup command isn’t available under your current account (you may be signed into a different account, lack Owner access, or the project may be archived). Select an eligible project below to continue, or cancel.
+                    </div>
+                  )}
+
+                  {projectMatchStatus === 'matched' && !showProjectPicker && selectedProject ? (
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <span className="text-label-md font-semibold text-on-surface">
+                          Project
+                        </span>
+                        {projects.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setShowProjectPicker(true)}
+                            disabled={authorizing}
+                            className="text-xs font-semibold text-primary hover:underline disabled:opacity-50"
+                          >
+                            Change project
+                          </button>
+                        )}
+                      </div>
+                      <div className="rounded-lg border border-primary/30 bg-primary/5 px-3.5 py-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex shrink-0 items-center rounded bg-primary/10 px-1.5 py-0.5 font-mono text-xs font-semibold text-primary">
+                            {selectedProject.key}
+                          </span>
+                          <span className="min-w-0 break-words text-body-md font-semibold text-on-surface">
+                            {selectedProject.name}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-on-surface-variant">
+                          Pre-selected from your setup command
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <label htmlFor="project-select" className="mb-1.5 block text-label-md font-semibold text-on-surface">
+                        Project
+                      </label>
+                      <select
+                        id="project-select"
+                        value={selectedProjectId}
+                        onChange={e => setSelectedProjectId(e.target.value)}
+                        disabled={authorizing}
+                        className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3.5 py-2.5 text-body-md text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all disabled:opacity-50"
+                      >
+                        {!selectedProjectId && (
+                          <option value="" disabled>
+                            Select an eligible project…
+                          </option>
+                        )}
+                        {projects.map(p => (
+                          <option key={p.id} value={p.id}>
+                            [{p.key}] {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
 
                   <div className="rounded-lg border border-outline-variant bg-surface p-md space-y-xs">
                     <div className="flex items-start gap-sm">
                       <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                       <p className="text-body-xs text-on-surface-variant">
-                        <span className="font-semibold text-on-surface">Project-scoped:</span> Access is strictly limited to issues in <span className="font-medium text-on-surface">{selectedProject?.name}</span>. The assistant cannot access other projects or your account credentials.
+                        {selectedProject ? (
+                          <>
+                            <span className="font-semibold text-on-surface">Project-scoped:</span> Access is strictly limited to issues in{' '}
+                            <span className="font-medium text-on-surface">[{selectedProject.key}] {selectedProject.name}</span>. The assistant cannot access other projects or your account credentials.
+                          </>
+                        ) : (
+                          <>
+                            <span className="font-semibold text-on-surface">Project-scoped:</span> Select a project above to confirm scope. Access is strictly limited to the single project you authorize.
+                          </>
+                        )}
                       </p>
                     </div>
                     <p className="pl-6 font-mono text-code-xs text-on-surface-variant">
@@ -306,7 +375,7 @@ export default function AuthorizeAgent() {
                   </div>
 
                   {selectedProject && !selectedProject.mcp_enabled && (
-                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-sm text-body-xs text-amber-800 dark:text-amber-300">
+                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-sm text-body-xs text-amber-900">
                       MCP access is currently disabled for <span className="font-semibold">{selectedProject.name}</span>. Approving this request will also enable MCP access for this project.
                     </div>
                   )}
