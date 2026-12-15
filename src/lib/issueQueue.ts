@@ -55,6 +55,16 @@ export function changeQueue(path: QueuePath, current: QueueState, patch: Partial
   return queueParams(path, readQueue(path, queueParams(path, next, projectId), projectId), projectId)
 }
 
+export function shouldSyncQueueUrl(
+  queuePath: QueuePath,
+  routerPathname: string,
+  browserPathname?: string,
+): boolean {
+  if (routerPathname !== queuePath) return false
+  if (browserPathname !== undefined && browserPathname !== queuePath) return false
+  return true
+}
+
 export function queueReturn(state: unknown, projectId: string | undefined): { to: string; label: string } {
   const fallback = { to: '/issues', label: 'Backlog' }
   if (!projectId || !state || typeof state !== 'object' || !('queueReturn' in state)) return fallback

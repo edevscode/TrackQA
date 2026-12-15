@@ -17,7 +17,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Avatar from './Avatar'
 import ConfirmModal from './ConfirmModal'
@@ -109,7 +109,9 @@ function TopBar() {
     setPendingSwitchProject(null)
     setSearchQuery('')
     navigate(nextPath)
-    setCurrentProjectId(target.id, { announce: true })
+    startTransition(() => {
+      setCurrentProjectId(target.id, { announce: true })
+    })
   }
 
   // Universal Modifier Key (⌘ on Mac, Ctrl on Windows/Linux)
