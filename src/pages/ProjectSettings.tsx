@@ -631,7 +631,7 @@ function ProjectSettings() {
                 </div>
               </div>
 
-              <div ref={aiIntegrationsRef} className="scroll-mt-md rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
+              <div ref={aiIntegrationsRef} className="scroll-mt-md rounded-lg border border-outline-variant bg-surface-container-lowest p-md sm:p-lg">
                 <AiIntegrations key={`${currentProject.id}:${user?.id}:${currentRole}`} project={currentProject} userId={user?.id ?? ''} role={currentRole} members={members} />
               </div>
 
