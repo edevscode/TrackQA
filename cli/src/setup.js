@@ -469,10 +469,6 @@ export async function runSetup(options = {}) {
     }
   }
 
-  console.log('\n  ✓ Setup complete! You can close this terminal window now.\n')
-  console.log('  Next steps:')
-  console.log('    1. If your AI IDE was already open, refresh MCP servers or reload the window')
-  console.log('       so it loads the updated project token.')
-  console.log('    2. Paste this into your AI chat to verify the connection:')
-  console.log(`       "Check my TrackQA MCP connection and confirm I am connected to ${projectName}."\n`)
+  console.log('\n  ✓ Setup complete! You can close this terminal window now.')
+  console.log('  → If your AI IDE was already open, refresh MCP servers or reload the window to apply changes.\n')
 }
