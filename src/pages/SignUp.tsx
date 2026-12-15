@@ -1,16 +1,26 @@
 import { Check, Circle, Eye, EyeOff, Lock, Mail, User } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import AuthShowcasePanel from '../components/AuthShowcasePanel'
 import GoogleIcon from '../components/GoogleIcon'
 import TrackQALogo from '../components/TrackQALogo'
 import { useAuth } from '../contexts/AuthContext'
 import { PASSWORD_REQUIREMENTS, isPasswordStrong } from '../lib/passwordPolicy'
+import {
+  clearPendingAuthRedirect,
+  safeRedirect,
+  savePendingAuthRedirect,
+} from '../lib/safeRedirect'
 
 function SignUp() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { signUp, signInWithGoogle } = useAuth()
+  const rawRedirect = searchParams.get('redirect')
+  const loginLink = rawRedirect
+    ? `/login?redirect=${encodeURIComponent(rawRedirect)}`
+    : '/login'
 
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
@@ -38,6 +48,7 @@ function SignUp() {
     }
 
     setSubmitting(true)
+    clearPendingAuthRedirect()
     const { error: signUpError, needsEmailConfirmation } = await signUp(
       email,
       password,
@@ -56,14 +67,16 @@ function SignUp() {
       return
     }
 
-    navigate('/welcome')
+    navigate(safeRedirect(rawRedirect, '/welcome'))
   }
 
   const handleGoogleSignIn = async () => {
     setError(null)
     setGoogleSubmitting(true)
+    savePendingAuthRedirect(rawRedirect)
     const { error: googleError } = await signInWithGoogle()
     if (googleError) {
+      clearPendingAuthRedirect()
       setError(googleError)
       setGoogleSubmitting(false)
     }
@@ -94,7 +107,7 @@ function SignUp() {
             </p>
             <div className="mt-6">
               <Link
-                to="/login"
+                to={loginLink}
                 className="inline-flex rounded-lg bg-primary px-6 py-2.5 text-sm font-bold text-on-primary hover:bg-primary-container transition-colors shadow-xs"
               >
                 Back to Sign in
@@ -300,7 +313,7 @@ function SignUp() {
 
           <p className="mt-6 text-center text-sm text-on-surface-variant">
             Already have an account?{' '}
-            <Link to="/login" className="font-bold text-primary hover:underline">
+            <Link to={loginLink} className="font-bold text-primary hover:underline">
               Sign in
             </Link>
           </p>

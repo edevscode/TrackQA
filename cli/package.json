@@ -1,6 +1,6 @@
 {
   "name": "trackqa",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "TrackQA AI Agent Auto-Setup CLI",
   "type": "module",
   "bin": {

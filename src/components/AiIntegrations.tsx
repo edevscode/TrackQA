@@ -126,6 +126,7 @@ export default function AiIntegrations({ project, userId, role, members, managem
   const setupCommand = mcpSetupCommand(project.id)
 
   async function copyCommand() {
+    if (!setupCommand) return
     try {
       await navigator.clipboard.writeText(setupCommand)
       setCopied(true)
@@ -157,7 +158,7 @@ export default function AiIntegrations({ project, userId, role, members, managem
         </label>
       </div>
 
-      {!access.archived && access.enabled && (
+      {!access.archived && access.enabled && setupCommand && (
         <div className="space-y-md rounded-xl border border-outline-variant bg-surface-container-low p-md sm:p-lg">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -171,7 +172,7 @@ export default function AiIntegrations({ project, userId, role, members, managem
           </div>
 
           <p className="text-body-sm text-on-surface-variant">
-            Run this command in your workspace. Your browser will open with this project pre-selected for confirmation, and your installed AI assistants will be configured automatically.
+            Run this command in your workspace. Your browser will open locked to this project for confirmation, and your installed AI assistants will be configured automatically.
           </p>
 
           <div className="flex items-center justify-between gap-sm rounded-lg border border-outline-variant bg-surface-container-lowest p-sm sm:p-md">

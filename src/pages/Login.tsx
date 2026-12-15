@@ -6,7 +6,11 @@ import AuthShowcasePanel from '../components/AuthShowcasePanel'
 import GoogleIcon from '../components/GoogleIcon'
 import TrackQALogo from '../components/TrackQALogo'
 import { useAuth } from '../contexts/AuthContext'
-import { safeRedirect } from '../lib/safeRedirect'
+import {
+  clearPendingAuthRedirect,
+  safeRedirect,
+  savePendingAuthRedirect,
+} from '../lib/safeRedirect'
 
 function Login() {
   const navigate = useNavigate()
@@ -31,10 +35,16 @@ function Login() {
     }
   }, [])
 
+  const rawRedirect = searchParams.get('redirect')
+  const signupLink = rawRedirect
+    ? `/signup?redirect=${encodeURIComponent(rawRedirect)}`
+    : '/signup'
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setSubmitting(true)
     setError(null)
+    clearPendingAuthRedirect()
 
     const { error: signInError } = await signIn(email, password)
 
@@ -53,15 +63,17 @@ function Login() {
       localStorage.removeItem('trackqa_remember_me')
     }
 
-    const redirect = safeRedirect(searchParams.get('redirect'))
+    const redirect = safeRedirect(rawRedirect)
     navigate(redirect)
   }
 
   const handleGoogleSignIn = async () => {
     setError(null)
     setGoogleSubmitting(true)
+    savePendingAuthRedirect(rawRedirect)
     const { error: googleError } = await signInWithGoogle()
     if (googleError) {
+      clearPendingAuthRedirect()
       setError(googleError)
       setGoogleSubmitting(false)
     }
@@ -194,7 +206,7 @@ function Login() {
 
           <p className="mt-8 text-center text-sm text-on-surface-variant">
             Don't have an account?{' '}
-            <Link to="/signup" className="font-bold text-primary hover:underline">
+            <Link to={signupLink} className="font-bold text-primary hover:underline">
               Sign up
             </Link>
           </p>

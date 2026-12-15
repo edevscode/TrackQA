@@ -7,16 +7,18 @@ function printHelp() {
 TrackQA CLI
 
 Usage:
-  npx trackqa setup [options]
+  npx trackqa setup --project <project-id> [options]
 
 Commands:
-  setup                Connect installed AI assistants to TrackQA automatically
+  setup                    Connect installed AI assistants to a specific TrackQA project
+
+Required:
+  --project, -p <id>       TrackQA project ID (copy the full command from Project Settings -> AI Integrations)
 
 Options:
-  --project <id>       Pre-select a specific TrackQA project ID
-  --app-url <url>      Override TrackQA web application URL
-  --help, -h           Show this help message
-  --version, -v        Show CLI version
+  --app-url <url>          Override TrackQA web application URL
+  --help, -h               Show this help message
+  --version, -v            Show CLI version
 `)
 }
 
@@ -31,14 +33,17 @@ async function main() {
       process.exit(0)
     }
     if (arg === '--version' || arg === '-v') {
-      console.log('trackqa v0.2.4')
+      console.log('trackqa v0.2.5')
       process.exit(0)
     }
-    if (arg === '--project' && i + 1 < args.length) {
+    if ((arg === '--project' || arg === '-p') && i + 1 < args.length) {
       options.project = args[++i]
-    }
-    if (arg === '--app-url' && i + 1 < args.length) {
+    } else if (arg.startsWith('--project=')) {
+      options.project = arg.slice('--project='.length)
+    } else if (arg === '--app-url' && i + 1 < args.length) {
       options.appUrl = args[++i]
+    } else if (arg.startsWith('--app-url=')) {
+      options.appUrl = arg.slice('--app-url='.length)
     }
   }
 

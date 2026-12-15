@@ -15,6 +15,21 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost'])
 const MAX_CALLBACK_BODY_BYTES = 4096
 
+export function validateProjectId(rawProjectId) {
+  const trimmed = typeof rawProjectId === 'string' ? rawProjectId.trim() : ''
+  if (!trimmed) {
+    throw new Error(
+      'A project ID is required. Copy the full setup command (npx trackqa setup --project <project-id>) from TrackQA -> Project Settings -> AI Integrations.',
+    )
+  }
+  if (!UUID_PATTERN.test(trimmed)) {
+    throw new Error(
+      'Invalid --project value. Expected a valid TrackQA project ID copied from Project Settings -> AI Integrations.',
+    )
+  }
+  return trimmed.toLowerCase()
+}
+
 export function validateAppUrl(rawUrl) {
   if (typeof rawUrl !== 'string' || !rawUrl.trim() || /[\x00-\x1f\x7f]/.test(rawUrl)) {
     throw new Error('Invalid TrackQA app URL')
@@ -102,7 +117,7 @@ function readBoundedRequestBody(req, maxBytes) {
  * Prefers CORS-locked POST /callback (so the bearer token never enters URLs or
  * browser history) while retaining GET /callback compatibility for legacy pages.
  */
-export function createCallbackServer({ expectedState, expectedOrigin, allowLocal = false }) {
+export function createCallbackServer({ expectedState, expectedOrigin, expectedProjectId = null, allowLocal = false }) {
   return new Promise((resolve, reject) => {
     let capturedResolve
     let boundPort = 0
@@ -220,6 +235,12 @@ export function createCallbackServer({ expectedState, expectedOrigin, allowLocal
           return
         }
 
+        if (expectedProjectId && validated.projectId !== expectedProjectId) {
+          res.writeHead(400, corsJsonHeaders)
+          res.end(JSON.stringify({ error: 'Authorized project does not match the requested --project ID.' }))
+          return
+        }
+
         res.writeHead(200, corsJsonHeaders)
         res.end(JSON.stringify({ ok: true }))
         server.close()
@@ -292,6 +313,12 @@ export function createCallbackServer({ expectedState, expectedOrigin, allowLocal
         return
       }
 
+      if (expectedProjectId && validated.projectId !== expectedProjectId) {
+        res.writeHead(400, HTML_HEADERS)
+        res.end('<h3>Authorized project does not match the requested project ID.</h3>')
+        return
+      }
+
       res.writeHead(200, HTML_HEADERS)
       res.end(`
         <!DOCTYPE html>
@@ -341,11 +368,13 @@ export async function runSetup(options = {}) {
   let appUrl
   let appOrigin
   let isLocalApp
+  let requiredProjectId
   try {
     const validated = validateAppUrl(rawAppUrl)
     appUrl = validated.originUrl
     appOrigin = validated.origin
     isLocalApp = validated.isLocal
+    requiredProjectId = validateProjectId(options.project)
   } catch (err) {
     console.error(`  [!] Error: ${err instanceof Error ? err.message : String(err)}\n`)
     process.exit(1)
@@ -361,12 +390,12 @@ export async function runSetup(options = {}) {
   const { port, resultPromise } = await createCallbackServer({
     expectedState: state,
     expectedOrigin: appOrigin,
+    expectedProjectId: requiredProjectId,
     allowLocal: isLocalApp,
   })
 
-  // 2. Open browser (requests secure POST callback mode)
-  const projectQuery = options.project ? `&project=${encodeURIComponent(options.project)}` : ''
-  const authUrl = `${appUrl}/authorize-agent?port=${port}&state=${state}&mode=post${projectQuery}`
+  // 2. Open browser (requests secure POST callback mode, strictly locked to requiredProjectId)
+  const authUrl = `${appUrl}/authorize-agent?port=${port}&state=${state}&mode=post&project=${encodeURIComponent(requiredProjectId)}`
 
   console.log('  Opening your browser to authorize TrackQA...')
   console.log(`  Browser URL: ${authUrl}\n`)

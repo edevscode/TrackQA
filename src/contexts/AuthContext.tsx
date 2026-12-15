@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import type { Profile } from '../lib/database.types'
 import { queryCache } from '../lib/cache'
 import { clearIssueDraft } from '../lib/issueDraftStore'
+import { clearPendingAuthRedirect } from '../lib/safeRedirect'
 
 interface AuthContextValue {
   session: Session | null
@@ -134,6 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     clearStoredProjectSelection()
+    clearPendingAuthRedirect()
     await supabase.auth.signOut()
   }
 

@@ -4,8 +4,10 @@ The official CLI for connecting AI coding assistants (Google Antigravity, VS Cod
 
 ## Usage
 
+Copy the project-specific setup command from **TrackQA → Project Settings → AI Integrations** and run it in your terminal:
+
 ```bash
-npx trackqa setup
+npx trackqa setup --project <project-id>
 ```
 
 ## How It Works

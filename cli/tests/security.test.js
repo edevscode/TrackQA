@@ -5,7 +5,7 @@ import path from 'node:path'
 import os from 'node:os'
 
 import { validateBrowserUrl } from '../src/browser.js'
-import { validateAppUrl, validateCallbackParams, safeTimingEqual, sanitizeTerminalText, createCallbackServer } from '../src/setup.js'
+import { validateAppUrl, validateProjectId, validateCallbackParams, safeTimingEqual, sanitizeTerminalText, createCallbackServer } from '../src/setup.js'
 import { validateMcpEndpoint, verifyMcpConnection } from '../src/verify.js'
 import { escapeTomlBasicString, configure as configureCodex } from '../src/clients/codex.js'
 import { protectGitIgnore } from '../src/git-protect.js'
@@ -34,6 +34,16 @@ test('CLI Tier-1 security hardening', async t => {
     assert.throws(() => validateAppUrl('http://evil.example'))
     assert.throws(() => validateAppUrl('https://trackqa.vercel.app/?foo=bar'))
     assert.throws(() => validateAppUrl('https://user:pass@trackqa.vercel.app'))
+  })
+
+  await t.test('validateProjectId strictly requires a valid UUID', () => {
+    assert.equal(validateProjectId(VALID_PROJECT_ID), VALID_PROJECT_ID)
+    assert.equal(validateProjectId(`  ${VALID_PROJECT_ID.toUpperCase()}  `), VALID_PROJECT_ID)
+    assert.throws(() => validateProjectId(undefined), /project ID is required/i)
+    assert.throws(() => validateProjectId(''), /project ID is required/i)
+    assert.throws(() => validateProjectId('   '), /project ID is required/i)
+    assert.throws(() => validateProjectId('not-a-uuid'), /Invalid --project/i)
+    assert.throws(() => validateProjectId(`${VALID_PROJECT_ID}&evil=1`), /Invalid --project/i)
   })
 
   await t.test('validateCallbackParams and validateMcpEndpoint reject malicious tokens, project IDs, and endpoints', () => {
@@ -105,12 +115,14 @@ test('CLI Tier-1 security hardening', async t => {
     assert.equal(protectGitIgnore(nestedConfig, subDir), false)
   })
 
-  await t.test('createCallbackServer accepts CORS-locked POST callback and rejects untrusted origins', async () => {
+  await t.test('createCallbackServer accepts CORS-locked POST callback and rejects untrusted origins or mismatched project_id', async () => {
     const state = 'a'.repeat(64)
     const trustedOrigin = 'https://trackqa.vercel.app'
+    const otherProjectId = '11111111-1111-4111-8111-111111111111'
     const { port, resultPromise, server } = await createCallbackServer({
       expectedState: state,
       expectedOrigin: trustedOrigin,
+      expectedProjectId: VALID_PROJECT_ID,
       allowLocal: false,
     })
 
@@ -137,6 +149,14 @@ test('CLI Tier-1 security hardening', async t => {
         body: JSON.stringify({ state, token: VALID_TOKEN, project_id: VALID_PROJECT_ID, endpoint: VALID_ENDPOINT }),
       })
       assert.equal(badPost.status, 403)
+
+      // Mismatched project_id rejected without terminating server
+      const wrongProjectPost = await fetch(`http://127.0.0.1:${port}/callback`, {
+        method: 'POST',
+        headers: { Origin: trustedOrigin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state, token: VALID_TOKEN, project_id: otherProjectId, endpoint: VALID_ENDPOINT }),
+      })
+      assert.equal(wrongProjectPost.status, 400)
 
       // Trusted Origin POST with valid payload succeeds
       const [authData, goodPost] = await Promise.all([

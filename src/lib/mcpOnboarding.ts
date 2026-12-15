@@ -4,49 +4,48 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export const BASE_SETUP_COMMAND = 'npx trackqa setup' as const
 export const connectionFields = 'id,project_id,user_id,approved_by,client_label,token_expires_at,created_at,updated_at,revoked_at' as const
 
-export function mcpSetupCommand(projectId?: string | null): string {
+export function isValidProjectId(projectId?: string | null): boolean {
+  const trimmed = typeof projectId === 'string' ? projectId.trim() : ''
+  return Boolean(trimmed && uuid.test(trimmed))
+}
+
+export function mcpSetupCommand(projectId?: string | null): string | null {
   const trimmed = typeof projectId === 'string' ? projectId.trim() : ''
   if (trimmed && uuid.test(trimmed)) {
     return `${BASE_SETUP_COMMAND} --project ${trimmed.toLowerCase()}`
   }
-  return BASE_SETUP_COMMAND
+  return null
 }
 
 export type AuthorizeProjectSelection =
-  | { status: 'empty'; selectedId: '' }
+  | { status: 'missing_project'; selectedId: '' }
   | { status: 'matched'; selectedId: string }
   | { status: 'unavailable'; selectedId: '' }
-  | { status: 'default'; selectedId: string }
 
 /**
- * Resolves the initial project selection for /authorize-agent.
- * - When a `?project=` hint matches an eligible owned project, pre-selects it (`matched`).
- * - When a `?project=` hint is supplied but does NOT match any eligible project, returns
- *   `unavailable` with an empty selection rather than silently picking another project.
- *   Treats invalid, missing, archived, and unauthorized IDs identically to avoid leaking
- *   project existence.
- * - When no `?project=` hint is supplied (plain `npx trackqa setup`), selects the first
- *   eligible project (`default`).
+ * Resolves the target project for /authorize-agent.
+ * A valid `?project=<uuid>` parameter is strictly required — plain setup without
+ * a project ID is not permitted and never falls back to a project dropdown.
+ * Treats missing ownership, archived projects, non-existent IDs, and malformed
+ * non-empty IDs identically (`unavailable`) to avoid leaking project existence.
  */
 export function resolveAuthorizeProjectSelection<T extends { id: string }>(
   eligible: readonly T[],
   requestedProjectId?: string | null,
 ): AuthorizeProjectSelection {
-  if (eligible.length === 0) {
-    return { status: 'empty', selectedId: '' }
-  }
   const requested = typeof requestedProjectId === 'string' ? requestedProjectId.trim() : ''
-  if (requested) {
-    if (uuid.test(requested)) {
-      const normalized = requested.toLowerCase()
-      const matched = eligible.find(project => project.id.toLowerCase() === normalized)
-      if (matched) {
-        return { status: 'matched', selectedId: matched.id }
-      }
-    }
+  if (!requested) {
+    return { status: 'missing_project', selectedId: '' }
+  }
+  if (!uuid.test(requested)) {
     return { status: 'unavailable', selectedId: '' }
   }
-  return { status: 'default', selectedId: eligible[0].id }
+  const normalized = requested.toLowerCase()
+  const matched = eligible.find(project => project.id.toLowerCase() === normalized)
+  if (matched) {
+    return { status: 'matched', selectedId: matched.id }
+  }
+  return { status: 'unavailable', selectedId: '' }
 }
 export const mcpTools = [
   { name: 'trackqa_connection_status', description: 'Check the authorized connection and project.' },

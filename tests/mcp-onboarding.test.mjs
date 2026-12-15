@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  isValidProjectId,
   mcpSetup,
   mcpSetupCommand,
   resolveAuthorizeProjectSelection,
@@ -93,34 +94,34 @@ test('clientConfigSnippet produces correct client configurations without literal
   assert.match(generic, new RegExp(`Environment: ${setup.envVar}=<TOKEN>`))
 })
 
-test('mcpSetupCommand emits project-scoped command for valid UUIDs and falls back safely', () => {
+test('mcpSetupCommand strictly requires a valid project UUID and never emits plain setup', () => {
+  assert.equal(isValidProjectId(PROJECT), true)
   assert.equal(mcpSetupCommand(PROJECT), `npx trackqa setup --project ${PROJECT}`)
   assert.equal(mcpSetupCommand(`  ${PROJECT.toUpperCase()}  `), `npx trackqa setup --project ${PROJECT}`)
   for (const invalid of [undefined, null, '', '   ', 'not-a-uuid', `${PROJECT} && rm -rf /`, '$(whoami)']) {
-    assert.equal(mcpSetupCommand(invalid), 'npx trackqa setup')
+    assert.equal(isValidProjectId(invalid), false)
+    assert.equal(mcpSetupCommand(invalid), null)
   }
 })
 
-test('resolveAuthorizeProjectSelection pre-selects matching owned project and refuses silent fallback on mismatch', () => {
+test('resolveAuthorizeProjectSelection strictly requires a matching owned project with no fallback selection', () => {
   const eligible = [
     { id: PROJECT, name: 'Alpha' },
     { id: OTHER, name: 'Beta' },
   ]
 
-  // Plain `npx trackqa setup` without --project preserves default selection of first eligible project
-  assert.deepEqual(resolveAuthorizeProjectSelection(eligible, null), { status: 'default', selectedId: PROJECT })
-  assert.deepEqual(resolveAuthorizeProjectSelection(eligible, '   '), { status: 'default', selectedId: PROJECT })
+  // Missing or blank --project is strictly rejected (no plain setup dropdown)
+  assert.deepEqual(resolveAuthorizeProjectSelection(eligible, null), { status: 'missing_project', selectedId: '' })
+  assert.deepEqual(resolveAuthorizeProjectSelection(eligible, '   '), { status: 'missing_project', selectedId: '' })
+  assert.deepEqual(resolveAuthorizeProjectSelection([], null), { status: 'missing_project', selectedId: '' })
 
-  // Valid --project matching an owned project (case-insensitive) pre-selects it cleanly
+  // Valid --project matching an owned project (case-insensitive) locks directly to it
   assert.deepEqual(resolveAuthorizeProjectSelection(eligible, OTHER), { status: 'matched', selectedId: OTHER })
   assert.deepEqual(resolveAuthorizeProjectSelection(eligible, OTHER.toUpperCase()), { status: 'matched', selectedId: OTHER })
 
-  // Unowned, archived, nonexistent, or malformed --project MUST NOT silently select eligible[0]
+  // Unowned, archived, nonexistent, or malformed --project returns unavailable with empty selection
   const unknownUuid = '99999999-9999-4999-8999-999999999999'
   assert.deepEqual(resolveAuthorizeProjectSelection(eligible, unknownUuid), { status: 'unavailable', selectedId: '' })
   assert.deepEqual(resolveAuthorizeProjectSelection(eligible, 'malformed-id'), { status: 'unavailable', selectedId: '' })
-
-  // No eligible projects returns empty regardless of query param
-  assert.deepEqual(resolveAuthorizeProjectSelection([], PROJECT), { status: 'empty', selectedId: '' })
-  assert.deepEqual(resolveAuthorizeProjectSelection([], null), { status: 'empty', selectedId: '' })
+  assert.deepEqual(resolveAuthorizeProjectSelection([], PROJECT), { status: 'unavailable', selectedId: '' })
 })

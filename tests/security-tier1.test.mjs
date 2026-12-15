@@ -1,7 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { safeRedirect } from '../src/lib/safeRedirect.ts'
+import {
+  clearPendingAuthRedirect,
+  peekPendingAuthRedirect,
+  safeRedirect,
+  savePendingAuthRedirect,
+} from '../src/lib/safeRedirect.ts'
 import { isAllowedAvatarUrl, isAllowedLegacyCloudinaryUrl } from '../src/lib/attachmentUrl.ts'
 import { isPasswordStrong, validatePasswordStrength } from '../src/lib/passwordPolicy.ts'
 import {
@@ -23,6 +28,43 @@ test('safeRedirect permits relative app paths and blocks external or malformed t
   assert.equal(safeRedirect('/\\evil.example/path'), '/dashboard')
   assert.equal(safeRedirect('javascript:alert(1)'), '/dashboard')
   assert.equal(safeRedirect('dashboard'), '/dashboard')
+})
+
+test('pending post-auth redirect preserves /authorize-agent across OAuth, expires cleanly, and rejects unsafe or default paths', () => {
+  const store = new Map()
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)) },
+    removeItem: (k) => { store.delete(k) },
+  }
+  const now = 1_700_000_000_000
+  const authTarget = '/authorize-agent?port=51234&state=abcdef1234567890&mode=post&project=11111111-1111-4111-8111-111111111111'
+
+  // Valid MCP authorize target persists and stays readable across StrictMode double-renders
+  assert.equal(savePendingAuthRedirect(authTarget, storage, now), authTarget)
+  assert.equal(peekPendingAuthRedirect(storage, now + 1000), authTarget)
+  assert.equal(peekPendingAuthRedirect(storage, now + 2000), authTarget)
+
+  // Expired redirect is cleared and ignored
+  assert.equal(peekPendingAuthRedirect(storage, now + 6 * 60 * 1000), null)
+  assert.equal(store.size, 0)
+
+  // Clearing explicitly removes saved target
+  savePendingAuthRedirect(authTarget, storage, now)
+  clearPendingAuthRedirect(storage)
+  assert.equal(peekPendingAuthRedirect(storage, now + 1000), null)
+
+  // Default/auth routes and external URLs are never persisted and clear any previous pending target
+  for (const rejected of [null, '', '/dashboard', '/login', '/signup', 'https://evil.example/phish', '//evil.example']) {
+    savePendingAuthRedirect(authTarget, storage, now)
+    assert.equal(savePendingAuthRedirect(rejected, storage, now), null)
+    assert.equal(peekPendingAuthRedirect(storage, now + 1000), null)
+  }
+
+  // Tampered storage payload is rejected and cleaned up
+  storage.setItem('trackqa:postAuthRedirect', JSON.stringify({ target: 'https://evil.example', expiresAt: now + 60_000 }))
+  assert.equal(peekPendingAuthRedirect(storage, now), null)
+  assert.equal(store.size, 0)
 })
 
 test('isAllowedLegacyCloudinaryUrl pins legacy Cloudinary assets to the configured cloud name', () => {
