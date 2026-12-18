@@ -167,6 +167,33 @@ test('describeNotification suppresses duplicate issue titles and surfaces action
   assert.equal(roleChanged.contextExcerpt, 'Updated from Developer to Qa in [PAY].')
 })
 
+test('describeNotification fullContext mode preserves long multi-line details and secondary QA notes', () => {
+  const longReason = `${'Step 1: Open checkout on Safari iOS.\nStep 2: Switch USD to PHP.\n'}${'Observed mismatch details. '.repeat(12)}END_MARKER`
+  const notif = makeNotification({
+    type: 'QA_FAILED',
+    issue: {
+      ...makeNotification().issue,
+      status: 'FAILED',
+    },
+    latestQa: {
+      result: 'FAILED',
+      failure_reason: longReason,
+      comment: 'Confirmed on iOS 18.2 staging build #412.',
+      verified_at: '2026-12-18T03:29:00Z',
+    },
+  })
+
+  const compact = describeNotification(notif, USER_DEV, 'DEVELOPER')
+  assert.ok(compact.contextExcerpt && compact.contextExcerpt.length <= 220)
+  assert.ok(!compact.contextExcerpt.includes('\n'))
+  assert.equal(compact.secondaryNote, null)
+
+  const expanded = describeNotification(notif, USER_DEV, 'DEVELOPER', { fullContext: true })
+  assert.ok(expanded.contextExcerpt && expanded.contextExcerpt.includes('END_MARKER'))
+  assert.ok(expanded.contextExcerpt.includes('\n'))
+  assert.equal(expanded.secondaryNote, 'Confirmed on iOS 18.2 staging build #412.')
+})
+
 test('buildNotificationThreads groups issue events and filters cleanly by tab and project scope', () => {
   const n1 = makeNotification({
     id: 'n1',

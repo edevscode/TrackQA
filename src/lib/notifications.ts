@@ -46,6 +46,7 @@ export interface NotificationPresentation {
   headline: string
   contextLabel: 'Failure reason' | 'QA note' | 'Comment' | 'Details' | null
   contextExcerpt: string | null
+  secondaryNote: string | null
   issueCode: string | null
   issueTitle: string | null
   issueStatusLabel: string | null
@@ -131,9 +132,19 @@ export interface NotificationThread {
 
 const MAX_EXCERPT_LEN = 220
 
-function cleanText(value: string | null | undefined, maxLen = MAX_EXCERPT_LEN): string | null {
+function cleanText(
+  value: string | null | undefined,
+  maxLen = MAX_EXCERPT_LEN,
+  preserveNewlines = false,
+): string | null {
   if (typeof value !== 'string') return null
-  const normalized = value.replace(/\s+/g, ' ').trim()
+  const normalized = preserveNewlines
+    ? value
+        .replace(/\r\n?/g, '\n')
+        .replace(/[ \t]+\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+    : value.replace(/\s+/g, ' ').trim()
   if (!normalized) return null
   if (normalized.length <= maxLen) return normalized
   return `${normalized.slice(0, maxLen - 1).trimEnd()}…`
@@ -219,6 +230,7 @@ export function describeNotification(
   notif: RichNotificationItem,
   userId: string | null | undefined,
   role: ProjectRole | null,
+  options?: { fullContext?: boolean },
 ): NotificationPresentation {
   const actorName =
     notif.actor?.full_name?.trim() ||
@@ -236,12 +248,15 @@ export function describeNotification(
   const statusLabel = issue ? issueStatusLabel(issue.status) : null
   const actionHint = issue && userId ? nextActionHint(issue, userId, role) : null
 
-  const cleanMessage = cleanText(notif.message)
+  const fullContext = Boolean(options?.fullContext)
+  const maxLen = fullContext ? 2000 : MAX_EXCERPT_LEN
+  const cleanMessage = cleanText(notif.message, maxLen, fullContext)
   const nonDuplicateMessage = isDuplicateOfTitle(cleanMessage, issueTitle) ? null : cleanMessage
 
   let headline = cleanText(notif.title, 180) ?? 'Project update'
   let contextLabel: NotificationPresentation['contextLabel'] = null
   let contextExcerpt: string | null = null
+  let secondaryNote: string | null = null
 
   switch (notif.type) {
     case 'ISSUE_ASSIGNED':
@@ -260,11 +275,22 @@ export function describeNotification(
       break
     case 'QA_FAILED': {
       headline = 'marked QA as failed — rework required'
-      const reason = cleanText(notif.latestQa?.result === 'FAILED' ? notif.latestQa.failure_reason : null)
-      const qaNote = cleanText(notif.latestQa?.result === 'FAILED' ? notif.latestQa.comment : null)
+      const reason = cleanText(
+        notif.latestQa?.result === 'FAILED' ? notif.latestQa.failure_reason : null,
+        maxLen,
+        fullContext,
+      )
+      const qaNote = cleanText(
+        notif.latestQa?.result === 'FAILED' ? notif.latestQa.comment : null,
+        maxLen,
+        fullContext,
+      )
       if (reason) {
         contextLabel = 'Failure reason'
         contextExcerpt = reason
+        if (fullContext && qaNote && qaNote.toLowerCase() !== reason.toLowerCase()) {
+          secondaryNote = qaNote
+        }
       } else if (qaNote) {
         contextLabel = 'QA note'
         contextExcerpt = qaNote
@@ -276,7 +302,11 @@ export function describeNotification(
     }
     case 'QA_PASSED': {
       headline = 'verified and passed QA'
-      const qaNote = cleanText(notif.latestQa?.result === 'PASSED' ? notif.latestQa.comment : null)
+      const qaNote = cleanText(
+        notif.latestQa?.result === 'PASSED' ? notif.latestQa.comment : null,
+        maxLen,
+        fullContext,
+      )
       if (qaNote) {
         contextLabel = 'QA note'
         contextExcerpt = qaNote
@@ -366,6 +396,7 @@ export function describeNotification(
     headline,
     contextLabel,
     contextExcerpt,
+    secondaryNote,
     issueCode,
     issueTitle,
     issueStatusLabel: statusLabel,

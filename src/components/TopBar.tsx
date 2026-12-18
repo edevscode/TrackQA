@@ -466,8 +466,8 @@ function TopBar() {
         .update({ is_read: true, read_at: now })
         .in('id', unreadIds)
     }
-    const target = thread.latestPresentation.ctaPath ?? '/notifications'
-    openFromNotif(target, thread.projectId)
+    setNotifMenuOpen(false)
+    navigate(`/notifications?thread=${encodeURIComponent(thread.key)}`)
   }
 
   const handlePopoverMarkAllRead = async () => {
@@ -874,12 +874,12 @@ function TopBar() {
 
                 {/* Recent Activity Preview */}
                 {notifLoading && previewThreads.length === 0 ? (
-                  <div className="p-lg text-center text-body-sm text-on-surface-variant">
+                  <div className="p-lg text-center text-body-md text-on-surface-variant">
                     Loading notifications…
                   </div>
                 ) : previewThreads.length === 0 ? (
                   <div className="p-lg text-center">
-                    <p className="text-body-sm font-medium text-on-surface">No recent activity</p>
+                    <p className="text-body-md font-medium text-on-surface">No recent activity</p>
                     <p className="mt-0.5 text-xs text-on-surface-variant">
                       Assignments, QA results, and comments will appear here.
                     </p>
@@ -894,7 +894,7 @@ function TopBar() {
                         type="button"
                         onClick={() => void handlePopoverThreadClick(thread)}
                         className={`flex w-full items-start gap-sm px-md py-sm text-left transition-colors hover:bg-surface-container-low ${
-                          hasUnread ? 'bg-primary-fixed/10' : ''
+                          hasUnread ? 'bg-primary-fixed/20' : ''
                         }`}
                       >
                         <div className="relative mt-0.5 shrink-0">
@@ -907,36 +907,51 @@ function TopBar() {
                             <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary ring-2 ring-surface-container-lowest" />
                           )}
                         </div>
-                        <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="truncate text-xs text-on-surface">
-                              <span className="font-semibold">{view.actorName}</span> {view.headline}
+                            <span
+                              className={`truncate text-xs ${
+                                hasUnread ? 'font-medium text-on-surface' : 'text-on-surface-variant'
+                              }`}
+                            >
+                              <span
+                                className={
+                                  hasUnread
+                                    ? 'font-bold text-on-surface'
+                                    : 'font-semibold text-on-surface-variant'
+                                }
+                              >
+                                {view.actorName}
+                              </span>{' '}
+                              {view.headline}
                             </span>
                             <span className="shrink-0 text-xs text-on-surface-variant">
                               {formatRelativeTime(thread.latestNotification.created_at)}
                             </span>
                           </div>
                           <div className="flex items-center gap-1.5">
-                            {view.issueCode && (
-                              <span className="shrink-0 rounded bg-surface-container px-1.5 py-0.2 font-mono text-xs font-semibold text-on-surface">
+                            {view.issueCode ? (
+                              <span className="shrink-0 rounded bg-surface-container px-1.5 py-0.5 font-mono text-xs font-semibold text-on-surface">
                                 {view.issueCode}
                               </span>
-                            )}
-                            <span className="truncate text-xs font-medium text-on-surface-variant">
+                            ) : view.projectKey ? (
+                              <span className="shrink-0 rounded bg-surface-container px-1.5 py-0.5 font-mono text-xs font-semibold text-on-surface-variant">
+                                {view.projectKey}
+                              </span>
+                            ) : null}
+                            <span
+                              className={`truncate text-xs ${
+                                hasUnread ? 'font-semibold text-on-surface' : 'text-on-surface-variant'
+                              }`}
+                            >
                               {thread.sourceTitle}
                             </span>
                             <span
-                              className={`ml-auto shrink-0 rounded-full px-2 py-0.2 text-xs font-semibold ${NOTIF_BADGE_CLASS[view.badgeTone]}`}
+                              className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${NOTIF_BADGE_CLASS[view.badgeTone]}`}
                             >
                               {view.badgeLabel}
                             </span>
                           </div>
-                          {view.contextExcerpt && (
-                            <p className="truncate text-xs text-on-surface-variant">
-                              {view.contextLabel ? `${view.contextLabel}: ` : ''}
-                              {view.contextExcerpt}
-                            </p>
-                          )}
                         </div>
                       </button>
                     )
