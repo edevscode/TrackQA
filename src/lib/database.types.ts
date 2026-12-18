@@ -49,6 +49,10 @@ export type NotificationType =
   | 'ISSUE_DONE'
   | 'COMMENT_ADDED'
   | 'INVITATION'
+  | 'AI_FINDING_SUBMITTED'
+  | 'MEMBER_JOINED'
+  | 'ROLE_CHANGED'
+  | 'INVITATION_DECLINED'
 
 export type Profile = {
   id: string

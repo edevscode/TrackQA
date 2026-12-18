@@ -115,7 +115,7 @@ export type NotificationTab = 'attention' | 'all' | 'unread'
 
 export interface NotificationThread {
   key: string
-  sourceType: 'ISSUE' | 'INVITATION' | 'PROJECT' | 'GENERAL'
+  sourceType: 'ISSUE' | 'INVITATION' | 'AI_FINDING' | 'TEAM' | 'PROJECT' | 'GENERAL'
   projectId: string | null
   projectKey: string | null
   projectName: string | null
@@ -174,11 +174,23 @@ function badgeMeta(type: NotificationType): { label: string; tone: NotificationB
       return { label: 'Comment', tone: 'neutral' }
     case 'INVITATION':
       return { label: 'Invitation', tone: 'primary' }
+    case 'AI_FINDING_SUBMITTED':
+      return { label: 'AI Finding', tone: 'primary' }
+    case 'MEMBER_JOINED':
+      return { label: 'Member Joined', tone: 'emerald' }
+    case 'ROLE_CHANGED':
+      return { label: 'Role Updated', tone: 'amber' }
+    case 'INVITATION_DECLINED':
+      return { label: 'Invite Declined', tone: 'neutral' }
   }
 }
 
 function ctaForAction(actionHint: NextActionHint | null, type: NotificationType): string {
   if (type === 'INVITATION') return 'Review invitation'
+  if (type === 'AI_FINDING_SUBMITTED') return 'Review findings'
+  if (type === 'MEMBER_JOINED' || type === 'ROLE_CHANGED' || type === 'INVITATION_DECLINED') {
+    return 'View members'
+  }
   if (!actionHint) return 'Open issue'
   switch (actionHint.label) {
     case 'Fix QA failure':
@@ -208,7 +220,9 @@ export function describeNotification(
   userId: string | null | undefined,
   role: ProjectRole | null,
 ): NotificationPresentation {
-  const actorName = notif.actor?.full_name?.trim() || 'System'
+  const actorName =
+    notif.actor?.full_name?.trim() ||
+    (notif.type === 'AI_FINDING_SUBMITTED' ? 'AI Assistant' : 'System')
   const badge = badgeMeta(notif.type)
   const projectKey = notif.project?.key ?? null
   const projectName = notif.project?.name ?? null
@@ -293,22 +307,56 @@ export function describeNotification(
         contextExcerpt = cleanMessage
       }
       break
+    case 'AI_FINDING_SUBMITTED':
+      headline = 'submitted a new AI finding awaiting human review'
+      if (cleanMessage) {
+        contextLabel = 'Details'
+        contextExcerpt = cleanMessage
+      }
+      break
+    case 'MEMBER_JOINED':
+      headline = projectName ? `joined ${projectName}` : 'joined your project'
+      if (cleanMessage) {
+        contextLabel = 'Details'
+        contextExcerpt = cleanMessage
+      }
+      break
+    case 'ROLE_CHANGED':
+      headline = projectName ? `updated your role in ${projectName}` : 'updated your project role'
+      if (cleanMessage) {
+        contextLabel = 'Details'
+        contextExcerpt = cleanMessage
+      }
+      break
+    case 'INVITATION_DECLINED':
+      headline = projectName ? `declined an invitation to ${projectName}` : 'declined a project invitation'
+      if (cleanMessage) {
+        contextLabel = 'Details'
+        contextExcerpt = cleanMessage
+      }
+      break
   }
 
   const issueActiveAndActionable = Boolean(
     issue && issue.status !== 'DONE' && actionHint && (actionHint.tone === 'urgent' || actionHint.tone === 'action'),
   )
   const needsAction =
-    notif.type === 'INVITATION'
+    notif.type === 'INVITATION' || notif.type === 'AI_FINDING_SUBMITTED'
       ? !notif.is_read
       : issueActiveAndActionable || (!notif.is_read && notif.type === 'COMMENT_ADDED')
 
   const ctaPath =
     notif.type === 'INVITATION'
       ? '/projects/join'
-      : notif.issue_id
-        ? `/issues/${notif.issue_id}`
-        : null
+      : notif.type === 'AI_FINDING_SUBMITTED'
+        ? '/ai-findings'
+        : notif.type === 'MEMBER_JOINED' ||
+            notif.type === 'ROLE_CHANGED' ||
+            notif.type === 'INVITATION_DECLINED'
+          ? '/members'
+          : notif.issue_id
+            ? `/issues/${notif.issue_id}`
+            : null
   const ctaLabel = ctaPath ? ctaForAction(actionHint, notif.type) : null
 
   return {
@@ -356,6 +404,18 @@ export function buildNotificationThreads(
       key = `invitation:${notif.project_id || notif.id}`
       sourceType = 'INVITATION'
       sourceTitle = projectName ? `Invitation to ${projectName}` : 'Project invitation'
+    } else if (notif.type === 'AI_FINDING_SUBMITTED') {
+      key = `ai:${notif.project_id || notif.id}`
+      sourceType = 'AI_FINDING'
+      sourceTitle = projectName ? `AI Findings · ${projectName}` : 'AI Findings review queue'
+    } else if (
+      notif.type === 'MEMBER_JOINED' ||
+      notif.type === 'ROLE_CHANGED' ||
+      notif.type === 'INVITATION_DECLINED'
+    ) {
+      key = `team:${notif.project_id || 'global'}:${notif.id}`
+      sourceType = 'TEAM'
+      sourceTitle = projectName ? `Team access · ${projectName}` : notif.title
     } else if (notif.project_id && projectName) {
       key = `project:${notif.project_id}`
       sourceType = 'PROJECT'

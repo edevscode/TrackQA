@@ -129,6 +129,42 @@ test('describeNotification suppresses duplicate issue titles and surfaces action
   assert.equal(invite.ctaPath, '/projects/join')
   assert.equal(invite.ctaLabel, 'Review invitation')
   assert.equal(invite.needsAction, true)
+
+  const aiFinding = describeNotification(
+    makeNotification({
+      type: 'AI_FINDING_SUBMITTED',
+      actor_id: null,
+      actor: null,
+      issue_id: null,
+      issue: null,
+      title: '[PAY] New critical-priority AI finding awaiting review',
+      message: 'Null pointer in webhook parser (src/webhook.ts:42)',
+    }),
+    USER_QA,
+    'OWNER',
+  )
+  assert.equal(aiFinding.actorName, 'AI Assistant')
+  assert.equal(aiFinding.badgeLabel, 'AI Finding')
+  assert.equal(aiFinding.ctaPath, '/ai-findings')
+  assert.equal(aiFinding.ctaLabel, 'Review findings')
+  assert.equal(aiFinding.needsAction, true)
+  assert.equal(aiFinding.contextExcerpt, 'Null pointer in webhook parser (src/webhook.ts:42)')
+
+  const roleChanged = describeNotification(
+    makeNotification({
+      type: 'ROLE_CHANGED',
+      issue_id: null,
+      issue: null,
+      title: 'Your role in PulsePay Checkout changed to Qa',
+      message: 'Updated from Developer to Qa in [PAY].',
+    }),
+    USER_DEV,
+    'QA',
+  )
+  assert.equal(roleChanged.badgeLabel, 'Role Updated')
+  assert.equal(roleChanged.ctaPath, '/members')
+  assert.equal(roleChanged.ctaLabel, 'View members')
+  assert.equal(roleChanged.contextExcerpt, 'Updated from Developer to Qa in [PAY].')
 })
 
 test('buildNotificationThreads groups issue events and filters cleanly by tab and project scope', () => {
