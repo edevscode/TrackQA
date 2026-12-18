@@ -1,91 +1,120 @@
-import LoadError from '../components/LoadError'
-import { ArrowLeft, CheckCheck, ExternalLink, Filter } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Bell,
+  Bot,
+  CheckCheck,
+  Clock,
+  Layers,
+  MailOpen,
+  Trash2,
+  UserPlus,
+} from 'lucide-react'
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import Avatar from '../components/Avatar'
+import LoadError from '../components/LoadError'
 import Sidebar from '../components/Sidebar'
 import TopBar from '../components/TopBar'
 import { useAuth } from '../contexts/AuthContext'
 import { useProject } from '../contexts/ProjectContext'
 import { useRealtimeSync } from '../hooks/useRealtimeSync'
 import {
+  fetchLiveRemindersData,
   fetchNotificationsData,
   invalidateNotificationsCache,
   prefetchProjectSettingsData,
   queryCache,
   type EnrichedNotificationItem,
 } from '../lib/cache'
+import type { IssuePriority } from '../lib/database.types'
+import type { ActionHintTone } from '../lib/issueWork'
+import {
+  buildNotificationThreads,
+  countUrgentLiveReminders,
+  describeNotification,
+  filterNotificationThreads,
+  formatRelativeTime,
+  type DeadlineAlertSeverity,
+  type LiveRemindersBundle,
+  type NotificationBadgeTone,
+  type NotificationTab,
+  type NotificationThread,
+} from '../lib/notifications'
 import { supabase } from '../lib/supabase'
-import type { NotificationType } from '../lib/database.types'
 
 export type EnrichedNotification = EnrichedNotificationItem
 
-const typeConfig: Record<
-  NotificationType,
-  { label: string; badgeClass: string }
+const badgeToneClasses: Record<NotificationBadgeTone, string> = {
+  primary: 'bg-primary-fixed/50 text-primary',
+  amber: 'bg-amber-500/10 text-amber-800',
+  emerald: 'bg-emerald-500/10 text-emerald-700',
+  rose: 'bg-rose-500/10 text-rose-700',
+  neutral: 'bg-surface-container text-on-surface-variant',
+}
+
+const priorityBadgeClasses: Record<IssuePriority, string> = {
+  CRITICAL: 'bg-rose-500/10 text-rose-700',
+  HIGH: 'bg-amber-500/10 text-amber-800',
+  MEDIUM: 'bg-surface-container text-on-surface-variant',
+  LOW: 'bg-surface-container text-on-surface-variant',
+}
+
+const priorityLabels: Record<IssuePriority, string> = {
+  CRITICAL: 'Critical',
+  HIGH: 'High',
+  MEDIUM: 'Medium',
+  LOW: 'Low',
+}
+
+const actionToneClasses: Record<ActionHintTone, string> = {
+  urgent: 'bg-rose-500/10 text-rose-700',
+  action: 'bg-primary-fixed/50 text-primary',
+  progress: 'bg-sky-500/10 text-sky-800',
+  waiting: 'bg-surface-container text-on-surface-variant',
+  done: 'bg-emerald-500/10 text-emerald-700',
+}
+
+const deadlineSeverityStyles: Record<
+  DeadlineAlertSeverity,
+  { badge: string; iconBg: string; iconColor: string }
 > = {
-  ISSUE_ASSIGNED: {
-    label: 'ASSIGNED',
-    badgeClass: 'border-outline-variant bg-surface-container-low text-on-surface',
+  overdue: {
+    badge: 'bg-rose-500/10 text-rose-700',
+    iconBg: 'bg-rose-500/10',
+    iconColor: 'text-rose-700',
   },
-  READY_FOR_TESTING: {
-    label: 'READY FOR QA',
-    badgeClass: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400',
+  missed_stage: {
+    badge: 'bg-amber-500/10 text-amber-800',
+    iconBg: 'bg-amber-500/10',
+    iconColor: 'text-amber-800',
   },
-  QA_PASSED: {
-    label: 'QA PASSED',
-    badgeClass: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
-  },
-  QA_FAILED: {
-    label: 'QA FAILED',
-    badgeClass: 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400',
-  },
-  ISSUE_DONE: {
-    label: 'CLOSED',
-    badgeClass: 'border-outline-variant bg-surface-container-low text-on-surface-variant',
-  },
-  COMMENT_ADDED: {
-    label: 'NOTE',
-    badgeClass: 'border-outline-variant bg-surface-container-low text-on-surface',
-  },
-  INVITATION: {
-    label: 'INVITE',
-    badgeClass: 'border-primary/30 bg-primary-fixed/30 text-primary',
+  due_soon: {
+    badge: 'bg-primary-fixed/50 text-primary',
+    iconBg: 'bg-primary-fixed/40',
+    iconColor: 'text-primary',
   },
 }
 
-function timeAgo(iso: string) {
-  const diffMs = Date.now() - new Date(iso).getTime()
-  const mins = Math.floor(diffMs / 60000)
-  if (mins < 1) return 'just now'
-  if (mins < 60) return `${mins}m ago`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h ago`
-  const days = Math.floor(hours / 24)
-  return `${days}d ago`
-}
-
-type NotificationThread = {
-  key: string
-  sourceType: 'ISSUE' | 'INVITATION' | 'PROJECT' | 'GENERAL'
-  sourceTitle: string
-  sourceSubtitle: string | null
-  projectKey: string | null
-  projectName: string | null
-  issueId: string | null
-  unreadCount: number
-  latestNotification: EnrichedNotification
-  notifications: EnrichedNotification[]
+const emptyReminders: LiveRemindersBundle = {
+  deadlineAlerts: [],
+  pendingFindings: [],
+  pendingInvitesCount: 0,
 }
 
 function Notifications() {
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const navigate = useNavigate()
   const { user } = useAuth()
-  const { currentProject } = useProject()
+  const { currentProject, projects, getProjectRole, setCurrentProjectId } = useProject()
 
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [notifications, setNotifications] = useState<EnrichedNotification[]>([])
+  const [reminders, setReminders] = useState<LiveRemindersBundle>(emptyReminders)
   const [loading, setLoading] = useState(true)
-  const [filterUnreadOnly, setFilterUnreadOnly] = useState(false)
+  const [activeTab, setActiveTab] = useState<NotificationTab>('all')
+  const [scopeCurrentProjectOnly, setScopeCurrentProjectOnly] = useState(false)
+  const [showAllDeadlines, setShowAllDeadlines] = useState(false)
   const [activeThreadKey, setActiveThreadKey] = useState<string | null>(null)
   const [contextMenu, setContextMenu] = useState<{
     x: number
@@ -117,11 +146,17 @@ function Notifications() {
 
       setLoadError(null)
       try {
-        const data = await fetchNotificationsData(user.id, { forceRefresh })
-        setNotifications(data)
+        const [notifData, reminderData] = await Promise.all([
+          fetchNotificationsData(user.id, { forceRefresh }),
+          fetchLiveRemindersData(user.id, user.email, projects, getProjectRole, {
+            forceRefresh,
+          }).catch(() => emptyReminders),
+        ])
+        setNotifications(notifData)
+        setReminders(reminderData)
         hasLoadedOnceRef.current = true
       } catch {
-        setLoadError('Unable to load data. Check your connection and retry.')
+        setLoadError('Unable to load notifications. Check your connection and retry.')
       } finally {
         setLoading(false)
       }
@@ -130,49 +165,55 @@ function Notifications() {
         prefetchProjectSettingsData(currentProject.id)
       }
     },
-    [user, currentProject],
+    [user, projects, getProjectRole, currentProject],
   )
 
   useEffect(() => {
-    load()
+    void load()
   }, [load])
 
   useRealtimeSync({
     projectId: currentProject?.id,
     userId: user?.id,
-    onRefresh: () => load(true),
+    onRefresh: () => void load(true),
   })
 
-  const markThreadAsRead = async (threadNotifs: EnrichedNotification[]) => {
-    const unreadIds = threadNotifs.filter((n) => !n.is_read).map((n) => n.id)
-    if (unreadIds.length === 0) return
-    const now = new Date().toISOString()
-    setNotifications((prev) =>
-      prev.map((n) =>
-        unreadIds.includes(n.id) ? { ...n, is_read: true, read_at: now } : n,
-      ),
-    )
-    if (user?.id) invalidateNotificationsCache(user.id)
-    await supabase
-      .from('notifications')
-      .update({ is_read: true, read_at: now })
-      .in('id', unreadIds)
-  }
+  const markThreadAsRead = useCallback(
+    async (threadNotifs: EnrichedNotification[]) => {
+      const unreadIds = threadNotifs.filter((n) => !n.is_read).map((n) => n.id)
+      if (unreadIds.length === 0) return
+      const now = new Date().toISOString()
+      setNotifications((prev) =>
+        prev.map((n) =>
+          unreadIds.includes(n.id) ? { ...n, is_read: true, read_at: now } : n,
+        ),
+      )
+      if (user?.id) invalidateNotificationsCache(user.id)
+      await supabase
+        .from('notifications')
+        .update({ is_read: true, read_at: now })
+        .in('id', unreadIds)
+    },
+    [user],
+  )
 
-  const markThreadAsUnread = async (threadNotifs: EnrichedNotification[]) => {
-    const ids = threadNotifs.map((n) => n.id)
-    if (ids.length === 0) return
-    setNotifications((prev) =>
-      prev.map((n) =>
-        ids.includes(n.id) ? { ...n, is_read: false, read_at: null } : n,
-      ),
-    )
-    if (user?.id) invalidateNotificationsCache(user.id)
-    await supabase
-      .from('notifications')
-      .update({ is_read: false, read_at: null })
-      .in('id', ids)
-  }
+  const markThreadAsUnread = useCallback(
+    async (threadNotifs: EnrichedNotification[]) => {
+      const ids = threadNotifs.map((n) => n.id)
+      if (ids.length === 0) return
+      setNotifications((prev) =>
+        prev.map((n) =>
+          ids.includes(n.id) ? { ...n, is_read: false, read_at: null } : n,
+        ),
+      )
+      if (user?.id) invalidateNotificationsCache(user.id)
+      await supabase
+        .from('notifications')
+        .update({ is_read: false, read_at: null })
+        .in('id', ids)
+    },
+    [user],
+  )
 
   const markAllRead = async () => {
     const unreadIds = notifications.filter((n) => !n.is_read).map((n) => n.id)
@@ -194,7 +235,7 @@ function Notifications() {
 
     if (pendingDeleteRef.current) {
       clearTimeout(pendingDeleteRef.current.timeoutId)
-      supabase.from('notifications').delete().in('id', pendingDeleteRef.current.ids)
+      void supabase.from('notifications').delete().in('id', pendingDeleteRef.current.ids)
     }
 
     const removedList = notifications.filter((n) => idsToDelete.includes(n.id))
@@ -224,79 +265,67 @@ function Notifications() {
     setPendingDelete(null)
   }
 
-  const threads = useMemo(() => {
-    const map = new Map<string, NotificationThread>()
-
-    notifications.forEach((n) => {
-      let key = ''
-      let sourceType: NotificationThread['sourceType'] = 'GENERAL'
-      let sourceTitle = ''
-      let sourceSubtitle: string | null = null
-      const projectKey = n.project?.key ?? null
-      const projectName = n.project?.name ?? null
-      const issueId = n.issue_id
-
-      if (n.issue_id && n.issue) {
-        key = `issue:${n.issue_id}`
-        sourceType = 'ISSUE'
-        const prefix = projectKey ? `[${projectKey}-${n.issue.issue_number}]` : `#${n.issue.issue_number}`
-        sourceTitle = `${prefix} ${n.issue.title}`
-        sourceSubtitle = projectName
-      } else if (n.type === 'INVITATION') {
-        key = `invitation:${n.project_id || 'invite'}`
-        sourceType = 'INVITATION'
-        sourceTitle = n.project ? `Invitations: ${n.project.name}` : 'Project Invitations'
-        sourceSubtitle = 'Team access and membership invites'
-      } else if (n.project_id && n.project) {
-        key = `project:${n.project_id}`
-        sourceType = 'PROJECT'
-        sourceTitle = `Project: ${n.project.name}`
-        sourceSubtitle = `[${n.project.key}] updates`
-      } else {
-        key = `general:${n.id}`
-        sourceType = 'GENERAL'
-        sourceTitle = n.title
-        sourceSubtitle = null
-      }
-
-      if (!map.has(key)) {
-        map.set(key, {
-          key,
-          sourceType,
-          sourceTitle,
-          sourceSubtitle,
-          projectKey,
-          projectName,
-          issueId,
-          unreadCount: 0,
-          latestNotification: n,
-          notifications: [],
+  const openTarget = useCallback(
+    (path: string, projectId: string | null) => {
+      if (
+        projectId &&
+        currentProject?.id !== projectId &&
+        projects.some((p) => p.id === projectId)
+      ) {
+        startTransition(() => {
+          setCurrentProjectId(projectId)
         })
       }
+      navigate(path)
+    },
+    [currentProject?.id, projects, setCurrentProjectId, navigate],
+  )
 
-      const thread = map.get(key)!
-      thread.notifications.push(n)
-      if (!n.is_read) {
-        thread.unreadCount += 1
-      }
-      if (new Date(n.created_at) > new Date(thread.latestNotification.created_at)) {
-        thread.latestNotification = n
-      }
-    })
-
-    return Array.from(map.values()).sort(
-      (a, b) =>
-        new Date(b.latestNotification.created_at).getTime() -
-        new Date(a.latestNotification.created_at).getTime(),
-    )
-  }, [notifications])
-
-  const displayedThreads = useMemo(() => {
-    if (filterUnreadOnly) {
-      return threads.filter((t) => t.unreadCount > 0)
+  const handleDirectAction = (thread: NotificationThread) => {
+    const { ctaPath } = thread.latestPresentation
+    if (thread.unreadCount > 0) {
+      void markThreadAsRead(thread.notifications)
     }
-    return threads
-  }, [threads, filterUnreadOnly])
+    if (ctaPath) {
+      openTarget(ctaPath, thread.projectId)
+    } else {
+      setActiveThreadKey(thread.key)
+    }
+  }
+
+  const handleOpenThread = (thread: NotificationThread) => {
+    setActiveThreadKey(thread.key)
+    if (thread.unreadCount > 0) {
+      void markThreadAsRead(thread.notifications)
+    }
+  }
+
+  const projectIdFilter = scopeCurrentProjectOnly && currentProject ? currentProject.id : null
+
+  const threads = useMemo(
+    () => buildNotificationThreads(notifications, user?.id, getProjectRole),
+    [notifications, user?.id, getProjectRole],
+  )
+
+  const displayedThreads = useMemo(
+    () => filterNotificationThreads(threads, activeTab, projectIdFilter),
+    [threads, activeTab, projectIdFilter],
+  )
+
+  const scopedThreads = useMemo(
+    () => filterNotificationThreads(threads, 'all', projectIdFilter),
+    [threads, projectIdFilter],
+  )
+
+  const attentionCount = useMemo(
+    () => scopedThreads.filter((t) => t.needsAction || t.unreadCount > 0).length,
+    [scopedThreads],
+  )
+
+  const unreadThreadCount = useMemo(
+    () => scopedThreads.filter((t) => t.unreadCount > 0).length,
+    [scopedThreads],
+  )
 
   const totalUnreadCount = useMemo(
     () => notifications.filter((n) => !n.is_read).length,
@@ -308,12 +337,28 @@ function Notifications() {
     [threads, activeThreadKey],
   )
 
-  const handleOpenThread = (thread: NotificationThread) => {
-    setActiveThreadKey(thread.key)
-    if (thread.unreadCount > 0) {
-      markThreadAsRead(thread.notifications)
-    }
-  }
+  const visibleDeadlines = useMemo(
+    () =>
+      projectIdFilter
+        ? reminders.deadlineAlerts.filter((item) => item.projectId === projectIdFilter)
+        : reminders.deadlineAlerts,
+    [reminders.deadlineAlerts, projectIdFilter],
+  )
+
+  const visibleFindings = useMemo(
+    () =>
+      projectIdFilter
+        ? reminders.pendingFindings.filter((item) => item.projectId === projectIdFilter)
+        : reminders.pendingFindings,
+    [reminders.pendingFindings, projectIdFilter],
+  )
+
+  const liveReminderCount = useMemo(
+    () => countUrgentLiveReminders(reminders, projectIdFilter),
+    [reminders, projectIdFilter],
+  )
+
+  const displayedDeadlines = showAllDeadlines ? visibleDeadlines : visibleDeadlines.slice(0, 5)
 
   return (
     <div className="flex min-h-screen bg-surface">
@@ -322,97 +367,127 @@ function Notifications() {
       <div className="flex flex-1 flex-col min-w-0">
         <TopBar />
 
-        <main className="mx-auto w-full max-w-[1280px] flex-1 px-md py-md lg:px-lg lg:py-lg">
+        <main className="mx-auto w-full max-w-[1040px] flex-1 px-md py-md lg:px-lg lg:py-lg">
           <LoadError message={loadError} onRetry={() => void load(true)} />
+
           {activeThread ? (
-            /* Full-Page Thread View Mode */
-            <div className="flex flex-col gap-md animate-in fade-in duration-100">
+            /* Full Thread History View */
+            <div className="space-y-md animate-in fade-in duration-100">
               <button
                 type="button"
                 onClick={() => setActiveThreadKey(null)}
-                title="Back to Notifications"
-                aria-label="Back to Notifications"
-                className="flex w-fit items-center gap-xs font-mono text-code-xs font-semibold text-on-surface-variant hover:text-primary transition-colors"
+                className="inline-flex items-center gap-xs text-body-sm font-semibold text-on-surface-variant hover:text-primary transition-colors"
               >
                 <ArrowLeft size={16} />
-                <span>Return to Notifications Feed</span>
+                <span>Back to Notifications</span>
               </button>
 
-              {/* Thread Header */}
-              <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
-                <div className="flex flex-wrap items-start justify-between gap-sm">
-                  <div>
-                    <h1 className="text-headline-md font-bold text-on-surface">
+              {/* Thread Summary Header */}
+              <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md sm:p-lg">
+                <div className="flex flex-wrap items-start justify-between gap-md">
+                  <div className="min-w-0 flex-1 space-y-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {activeThread.projectKey && (
+                        <span className="rounded bg-surface-container px-2 py-0.5 font-mono text-xs font-semibold text-on-surface-variant">
+                          {activeThread.projectKey}
+                        </span>
+                      )}
+                      {activeThread.issueCode && (
+                        <span className="rounded bg-primary-fixed/50 px-2 py-0.5 font-mono text-xs font-semibold text-primary">
+                          {activeThread.issueCode}
+                        </span>
+                      )}
+                      {activeThread.latestPresentation.priority && (
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${priorityBadgeClasses[activeThread.latestPresentation.priority]}`}
+                        >
+                          {priorityLabels[activeThread.latestPresentation.priority]}
+                        </span>
+                      )}
+                      {activeThread.latestPresentation.issueStatusLabel && (
+                        <span className="rounded-full bg-surface-container px-2.5 py-0.5 text-xs font-medium text-on-surface-variant">
+                          {activeThread.latestPresentation.issueStatusLabel}
+                        </span>
+                      )}
+                    </div>
+
+                    <h1 className="text-headline-md font-bold text-on-surface break-words">
                       {activeThread.sourceTitle}
                     </h1>
-                    {activeThread.sourceSubtitle && (
-                      <p className="mt-xs font-mono text-code-xs text-on-surface-variant">
-                        {activeThread.sourceSubtitle}
-                      </p>
-                    )}
+                    <p className="text-body-sm text-on-surface-variant">
+                      {activeThread.projectName ? `${activeThread.projectName} · ` : ''}
+                      {activeThread.notifications.length}{' '}
+                      {activeThread.notifications.length === 1 ? 'update' : 'updates'}
+                    </p>
                   </div>
 
-                  <span className="font-mono text-code-xs text-outline">
-                    {activeThread.notifications.length} AUDIT {activeThread.notifications.length === 1 ? 'EVENT' : 'EVENTS'}
-                  </span>
+                  {activeThread.latestPresentation.ctaPath &&
+                    activeThread.latestPresentation.ctaLabel && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openTarget(
+                            activeThread.latestPresentation.ctaPath!,
+                            activeThread.projectId,
+                          )
+                        }
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-md py-sm text-body-sm font-semibold text-on-primary hover:bg-primary-container transition-colors"
+                      >
+                        <span>{activeThread.latestPresentation.ctaLabel}</span>
+                        <ArrowRight size={15} />
+                      </button>
+                    )}
                 </div>
               </div>
 
-              {/* Notification Stream */}
-              <div className="rounded-lg border border-outline-variant bg-surface-container-lowest divide-y divide-outline-variant">
+              {/* Chronological Updates */}
+              <div className="rounded-xl border border-outline-variant bg-surface-container-lowest divide-y divide-outline-variant">
                 {activeThread.notifications
                   .slice()
                   .sort(
-                    (a, b) =>
-                      new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+                    (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
                   )
                   .map((notif) => {
-                    const hasIssueRedirection = !!notif.issue_id
-                    const hasInviteRedirection = notif.type === 'INVITATION'
-                    const typeInfo = typeConfig[notif.type]
+                    const role = notif.project_id ? getProjectRole(notif.project_id) : null
+                    const view = describeNotification(notif, user?.id, role)
 
                     return (
-                      <div key={notif.id} className="flex gap-md p-md hover:bg-surface-container-low/50 transition-colors">
+                      <div key={notif.id} className="flex gap-md p-md sm:p-lg">
                         <Avatar
                           name={notif.actor?.full_name}
                           avatarUrl={notif.actor?.avatar_url}
                           size={36}
                           className="shrink-0"
                         />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-xs">
+                        <div className="min-w-0 flex-1 space-y-xs">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="text-body-md font-semibold text-on-surface">
-                              {notif.actor?.full_name ?? 'System'}
+                              {view.actorName}
+                            </span>
+                            <span className="text-body-md text-on-surface-variant">
+                              {view.headline}
                             </span>
                             <span
-                              className={`rounded border px-xs py-0.2 font-mono text-code-xs font-semibold uppercase ${typeInfo.badgeClass}`}
+                              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${badgeToneClasses[view.badgeTone]}`}
                             >
-                              {typeInfo.label}
+                              {view.badgeLabel}
                             </span>
-                            <span className="font-mono text-code-xs text-outline">
-                              · {timeAgo(notif.created_at)}
+                            <span className="text-xs text-on-surface-variant">
+                              · {formatRelativeTime(notif.created_at)}
                             </span>
-                            {!notif.is_read && (
-                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-                            )}
                           </div>
 
-                          <p className="mt-xs text-body-md text-on-surface">{notif.title}</p>
-
-                          {notif.message && (
-                            <p className="mt-xs whitespace-pre-wrap text-body-md text-on-surface-variant">
-                              {notif.message}
-                            </p>
-                          )}
-
-                          {(hasIssueRedirection || hasInviteRedirection) && (
-                            <Link
-                              to={hasIssueRedirection ? `/issues/${notif.issue_id}` : '/projects/join'}
-                              className="mt-xs inline-flex items-center gap-xs text-body-md font-semibold text-primary hover:underline"
-                            >
-                              <span>{hasIssueRedirection ? 'View issue' : 'View invitation'}</span>
-                              <ExternalLink size={14} />
-                            </Link>
+                          {view.contextExcerpt && (
+                            <div className="mt-xs rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2 text-body-sm text-on-surface">
+                              {view.contextLabel && (
+                                <span className="mr-1.5 font-semibold text-on-surface-variant">
+                                  {view.contextLabel}:
+                                </span>
+                              )}
+                              <span className="whitespace-pre-wrap break-words">
+                                {view.contextExcerpt}
+                              </span>
+                            </div>
                           )}
                         </div>
                       </div>
@@ -421,148 +496,478 @@ function Notifications() {
               </div>
             </div>
           ) : (
-            /* Main Thread Inbox View */
-            <>
-              {/* Header */}
-              <div className="mb-md flex flex-col gap-sm sm:flex-row sm:items-center sm:justify-between">
+            /* Main Notification & Alert Center */
+            <div className="space-y-lg">
+              {/* Page Header */}
+              <div className="flex flex-col gap-sm sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                  <div className="flex items-center gap-xs">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <h1 className="text-headline-xl font-bold tracking-tight text-on-surface">
                       Notifications
                     </h1>
                     {totalUnreadCount > 0 && (
-                      <span className="rounded border border-primary/30 bg-primary-fixed/40 px-xs py-0.5 font-mono text-code-xs font-bold text-primary">
-                        {totalUnreadCount} UNREAD
+                      <span className="inline-flex items-center rounded-full bg-primary-fixed/60 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                        {totalUnreadCount} unread
                       </span>
                     )}
                   </div>
-                  <p className="mt-xs text-body-md text-on-surface-variant">
-                    Real-time verification alerts, issue updates, and project activity.
+                  <p className="mt-xs text-body-sm text-on-surface-variant">
+                    Deadline reminders, pending reviews, QA outcomes, and team updates.
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-xs sm:gap-sm">
-                  <button
-                    type="button"
-                    onClick={() => setFilterUnreadOnly((v) => !v)}
-                    className={`inline-flex items-center gap-xs rounded border px-sm py-xs text-label-md font-semibold transition-colors ${
-                      filterUnreadOnly
-                        ? 'border-primary bg-primary-fixed text-on-primary-fixed'
-                        : 'border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container'
-                    }`}
-                  >
-                    <Filter size={14} />
-                    <span>{filterUnreadOnly ? 'Showing Unread' : 'Filter Unread'}</span>
-                  </button>
+                  {projects.length > 1 && currentProject && (
+                    <button
+                      type="button"
+                      onClick={() => setScopeCurrentProjectOnly((v) => !v)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-sm py-xs text-xs font-semibold transition-colors ${
+                        scopeCurrentProjectOnly
+                          ? 'border-primary bg-primary-fixed/40 text-primary'
+                          : 'border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container'
+                      }`}
+                    >
+                      <Layers size={14} />
+                      <span>
+                        {scopeCurrentProjectOnly ? `[${currentProject.key}] only` : 'All projects'}
+                      </span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
-                    onClick={markAllRead}
+                    onClick={() => void markAllRead()}
                     disabled={totalUnreadCount === 0}
-                    className="inline-flex items-center gap-xs rounded border border-outline-variant bg-surface-container-lowest px-sm py-xs text-label-md font-semibold text-on-surface hover:bg-surface-container transition-colors disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest px-sm py-xs text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors disabled:opacity-50"
                   >
                     <CheckCheck size={14} />
-                    <span>Mark All Read</span>
+                    <span>Mark all read</span>
                   </button>
                 </div>
               </div>
 
-              {/* Feed Container */}
-              <div className="rounded-lg border border-outline-variant bg-surface-container-lowest overflow-hidden">
-                {loading ? (
-                  <div className="p-xl text-center text-body-md text-on-surface-variant font-mono">
-                    Loading activity feeds…
+              {/* Section 1: Live Alerts & Reminders */}
+              {!loading && liveReminderCount > 0 && (
+                <section aria-label="Alerts and reminders" className="space-y-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-title-md font-semibold text-on-surface">
+                      Alerts &amp; Reminders
+                    </h2>
+                    <span className="inline-flex items-center rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                      {liveReminderCount} {liveReminderCount === 1 ? 'reminder' : 'reminders'}
+                    </span>
                   </div>
-                ) : displayedThreads.length === 0 ? (
-                  <div className="flex min-h-[300px] flex-col items-center justify-center p-xl text-center">
-                    <p className="text-headline-md font-semibold text-on-surface">
-                      {filterUnreadOnly ? 'No unread notifications' : 'No notifications yet'}
-                    </p>
-                    <p className="mt-xs w-full max-w-[28rem] text-body-md text-on-surface-variant">
-                      {filterUnreadOnly
-                        ? 'All notifications have been reviewed.'
-                        : 'Verification outcomes, assignment changes, and comments will appear here.'}
-                    </p>
-                    {filterUnreadOnly && (
-                      <button
-                        type="button"
-                        onClick={() => setFilterUnreadOnly(false)}
-                        className="mt-xs text-label-md font-semibold text-primary hover:underline"
-                      >
-                        Show all activity
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <div className="divide-y divide-outline-variant">
-                    {displayedThreads.map((thread) => {
-                      const latest = thread.latestNotification
-                      const hasUnread = thread.unreadCount > 0
-                      const actorName = latest.actor?.full_name ?? 'System'
-                      const snippetText = latest.message || latest.title
-                      const typeInfo = typeConfig[latest.type]
 
-                      return (
-                        <div
-                          key={thread.key}
-                          onClick={() => handleOpenThread(thread)}
-                          onContextMenu={(e) => {
-                            e.preventDefault()
-                            setContextMenu({ x: e.clientX, y: e.clientY, thread })
-                          }}
-                          className={`flex cursor-pointer items-start gap-md p-md hover:bg-surface-container-low transition-colors ${
-                            hasUnread ? 'bg-surface-container-lowest' : 'bg-surface-container-lowest/70'
-                          }`}
-                        >
-                          <Avatar
-                            name={latest.actor?.full_name}
-                            avatarUrl={latest.actor?.avatar_url}
-                            size={36}
-                            className="shrink-0"
-                          />
-
+                  <div className="rounded-xl border border-outline-variant bg-surface-container-lowest divide-y divide-outline-variant overflow-hidden">
+                    {/* Pending Invitations */}
+                    {reminders.pendingInvitesCount > 0 && (
+                      <div className="flex flex-wrap items-center justify-between gap-md p-md">
+                        <div className="flex min-w-0 flex-1 items-start gap-sm">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-fixed/50 text-primary">
+                            <UserPlus size={18} />
+                          </div>
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-xs">
-                              {hasUnread && (
-                                <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
-                              )}
-                              <span
-                                className={`truncate text-body-md ${
-                                  hasUnread ? 'font-bold text-on-surface' : 'font-medium text-on-surface'
-                                }`}
-                              >
-                                {thread.sourceTitle}
-                              </span>
-                              <span
-                                className={`shrink-0 rounded border px-xs py-0.2 font-mono text-code-xs font-semibold uppercase ${typeInfo.badgeClass}`}
-                              >
-                                {typeInfo.label}
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="rounded-full bg-primary-fixed/50 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                                Team Invitation
                               </span>
                             </div>
-                            <p
-                              className={`mt-xs truncate text-body-md ${
-                                hasUnread ? 'text-on-surface' : 'text-on-surface-variant'
-                              }`}
-                            >
-                              <strong className="font-semibold">{actorName}</strong>: {snippetText}
+                            <p className="mt-1 text-body-md font-semibold text-on-surface">
+                              You have {reminders.pendingInvitesCount} pending project{' '}
+                              {reminders.pendingInvitesCount === 1 ? 'invitation' : 'invitations'}
+                            </p>
+                            <p className="text-body-sm text-on-surface-variant">
+                              Review and accept or decline access to join the project workspace.
                             </p>
                           </div>
+                        </div>
 
-                          <div className="flex shrink-0 flex-col items-end gap-xs font-mono text-code-xs text-outline">
-                            <span>{timeAgo(latest.created_at)}</span>
-                            {hasUnread && (
-                              <span className="flex h-5 min-w-[20px] items-center justify-center rounded border border-primary/30 bg-primary px-xs font-mono text-code-xs font-bold text-on-primary">
-                                {thread.unreadCount}
+                        <button
+                          type="button"
+                          onClick={() => navigate('/projects/join')}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-sm py-xs text-xs font-semibold text-on-primary hover:bg-primary-container transition-colors"
+                        >
+                          <span>Review invitations</span>
+                          <ArrowRight size={14} />
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Pending AI Findings */}
+                    {visibleFindings.map((findingAlert) => (
+                      <div
+                        key={`ai:${findingAlert.projectId}`}
+                        className="flex flex-wrap items-center justify-between gap-md p-md"
+                      >
+                        <div className="flex min-w-0 flex-1 items-start gap-sm">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-fixed/40 text-primary">
+                            <Bot size={18} />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="rounded-full bg-primary-fixed/50 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                                AI Review Needed
                               </span>
+                              <span className="rounded bg-surface-container px-2 py-0.5 font-mono text-xs font-semibold text-on-surface-variant">
+                                {findingAlert.projectKey}
+                              </span>
+                              {findingAlert.latestCreatedAt && (
+                                <span className="text-xs text-on-surface-variant">
+                                  · {formatRelativeTime(findingAlert.latestCreatedAt)}
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 text-body-md font-semibold text-on-surface">
+                              {findingAlert.count}{' '}
+                              {findingAlert.count === 1 ? 'AI finding' : 'AI findings'} waiting for
+                              human confirmation in {findingAlert.projectName}
+                            </p>
+                            {findingAlert.latestTitle && (
+                              <p className="truncate text-body-sm text-on-surface-variant">
+                                Latest: “{findingAlert.latestTitle}”
+                              </p>
                             )}
                           </div>
                         </div>
+
+                        <button
+                          type="button"
+                          onClick={() => openTarget('/ai-findings', findingAlert.projectId)}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-outline-variant bg-surface px-sm py-xs text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors"
+                        >
+                          <span>Review findings</span>
+                          <ArrowRight size={14} />
+                        </button>
+                      </div>
+                    ))}
+
+                    {/* Deadline Alerts */}
+                    {displayedDeadlines.map((alert) => {
+                      const styles = deadlineSeverityStyles[alert.severity]
+                      return (
+                        <div
+                          key={alert.id}
+                          className="flex flex-wrap items-center justify-between gap-md p-md"
+                        >
+                          <div className="flex min-w-0 flex-1 items-start gap-sm">
+                            <div
+                              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${styles.iconBg} ${styles.iconColor}`}
+                            >
+                              {alert.severity === 'due_soon' ? (
+                                <Clock size={18} />
+                              ) : (
+                                <AlertTriangle size={18} />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${styles.badge}`}
+                                >
+                                  {alert.severityLabel}
+                                </span>
+                                <span className="rounded bg-surface-container px-2 py-0.5 font-mono text-xs font-semibold text-on-surface-variant">
+                                  {alert.issueCode}
+                                </span>
+                                <span
+                                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${actionToneClasses[alert.actionHint.tone]}`}
+                                >
+                                  {alert.actionHint.label}
+                                </span>
+                              </div>
+                              <p className="mt-1 truncate text-body-md font-semibold text-on-surface">
+                                {alert.title}
+                              </p>
+                              <p className="text-body-sm text-on-surface-variant">
+                                {alert.detail}
+                                {' · '}
+                                {alert.statusLabel}
+                                {alert.projectName && !scopeCurrentProjectOnly
+                                  ? ` · ${alert.projectName}`
+                                  : ''}
+                              </p>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => openTarget(alert.ctaPath, alert.projectId)}
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-outline-variant bg-surface px-sm py-xs text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors"
+                          >
+                            <span>{alert.ctaLabel}</span>
+                            <ArrowRight size={14} />
+                          </button>
+                        </div>
+                      )
+                    })}
+
+                    {visibleDeadlines.length > 5 && (
+                      <div className="bg-surface-container-low px-md py-xs text-center">
+                        <button
+                          type="button"
+                          onClick={() => setShowAllDeadlines((v) => !v)}
+                          className="text-xs font-semibold text-primary hover:underline"
+                        >
+                          {showAllDeadlines
+                            ? 'Show fewer deadline reminders'
+                            : `Show all ${visibleDeadlines.length} deadline reminders`}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )}
+
+              {/* Section 2: Activity Updates */}
+              <section aria-label="Activity notifications" className="space-y-sm">
+                <div className="flex flex-wrap items-center justify-between gap-sm">
+                  <h2 className="text-title-md font-semibold text-on-surface">
+                    Recent Activity
+                  </h2>
+
+                  <div
+                    role="tablist"
+                    aria-label="Notification filters"
+                    className="inline-flex items-center gap-1 rounded-lg border border-outline-variant bg-surface-container-lowest p-1"
+                  >
+                    {(
+                      [
+                        { id: 'all', label: 'All', count: scopedThreads.length },
+                        { id: 'attention', label: 'Needs Attention', count: attentionCount },
+                        { id: 'unread', label: 'Unread', count: unreadThreadCount },
+                      ] as const
+                    ).map((tab) => {
+                      const active = activeTab === tab.id
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setActiveTab(tab.id)}
+                          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                            active
+                              ? 'bg-primary text-on-primary shadow-xs'
+                              : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                          }`}
+                        >
+                          <span>{tab.label}</span>
+                          <span
+                            className={`rounded-full px-1.5 py-0.2 text-xs ${
+                              active
+                                ? 'bg-white/20 text-on-primary'
+                                : 'bg-surface-container text-on-surface-variant'
+                            }`}
+                          >
+                            {tab.count}
+                          </span>
+                        </button>
                       )
                     })}
                   </div>
-                )}
-              </div>
-            </>
+                </div>
+
+                {/* Activity Feed Card */}
+                <div className="rounded-xl border border-outline-variant bg-surface-container-lowest overflow-hidden">
+                  {loading ? (
+                    <div className="p-xl text-center text-body-md text-on-surface-variant">
+                      Loading notifications…
+                    </div>
+                  ) : displayedThreads.length === 0 ? (
+                    <div className="flex min-h-[260px] flex-col items-center justify-center p-xl text-center">
+                      <div className="mb-sm flex h-11 w-11 items-center justify-center rounded-full bg-surface-container text-on-surface-variant">
+                        <Bell size={20} />
+                      </div>
+                      <p className="text-title-md font-semibold text-on-surface">
+                        {activeTab === 'unread'
+                          ? 'All caught up'
+                          : activeTab === 'attention'
+                            ? 'Nothing needs your immediate attention'
+                            : 'No notifications yet'}
+                      </p>
+                      <p className="mt-xs w-full max-w-[28rem] text-body-sm text-on-surface-variant">
+                        {activeTab !== 'all'
+                          ? 'Switch back to All to review earlier updates and QA activity.'
+                          : 'Assignments, QA verification results, comments, and invitations will appear here with full context.'}
+                      </p>
+                      {activeTab !== 'all' && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('all')}
+                          className="mt-sm text-body-sm font-semibold text-primary hover:underline"
+                        >
+                          Show all activity
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-outline-variant">
+                      {displayedThreads.map((thread) => {
+                        const latest = thread.latestNotification
+                        const view = thread.latestPresentation
+                        const hasUnread = thread.unreadCount > 0
+
+                        return (
+                          <div
+                            key={thread.key}
+                            onContextMenu={(e) => {
+                              e.preventDefault()
+                              setContextMenu({ x: e.clientX, y: e.clientY, thread })
+                            }}
+                            className={`flex items-start gap-md p-md sm:p-lg transition-colors hover:bg-surface-container-low/60 ${
+                              hasUnread ? 'bg-primary-fixed/10' : 'bg-surface-container-lowest'
+                            }`}
+                          >
+                            <div className="relative shrink-0">
+                              <Avatar
+                                name={latest.actor?.full_name}
+                                avatarUrl={latest.actor?.avatar_url}
+                                size={36}
+                              />
+                              {hasUnread && (
+                                <span
+                                  aria-label="Unread"
+                                  className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-surface-container-lowest"
+                                />
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1 space-y-xs">
+                              {/* Line 1: Actor + What Happened + Event Badge + Timestamp */}
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                                  <span className="text-body-md font-semibold text-on-surface">
+                                    {view.actorName}
+                                  </span>
+                                  <span className="text-body-md text-on-surface-variant">
+                                    {view.headline}
+                                  </span>
+                                  <span
+                                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${badgeToneClasses[view.badgeTone]}`}
+                                  >
+                                    {view.badgeLabel}
+                                  </span>
+                                </div>
+
+                                <div className="flex shrink-0 items-center gap-2 text-xs text-on-surface-variant">
+                                  <span>{formatRelativeTime(latest.created_at)}</span>
+                                  {thread.unreadCount > 1 && (
+                                    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-bold text-on-primary">
+                                      {thread.unreadCount}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Line 2: Ticket / Project Reference + Priority + Live Status + Next Action */}
+                              <div className="flex flex-wrap items-center gap-2">
+                                {view.issueCode && (
+                                  <span className="rounded bg-surface-container px-2 py-0.5 font-mono text-xs font-semibold text-on-surface">
+                                    {view.issueCode}
+                                  </span>
+                                )}
+                                <span className="min-w-0 truncate text-body-md font-medium text-on-surface">
+                                  {thread.sourceTitle}
+                                </span>
+                                {view.priority && (
+                                  <span
+                                    className={`rounded-full px-2 py-0.5 text-xs font-semibold ${priorityBadgeClasses[view.priority]}`}
+                                  >
+                                    {priorityLabels[view.priority]}
+                                  </span>
+                                )}
+                                {view.issueStatusLabel && (
+                                  <span className="rounded-full bg-surface-container px-2 py-0.5 text-xs font-medium text-on-surface-variant">
+                                    {view.issueStatusLabel}
+                                  </span>
+                                )}
+                                {view.actionHint &&
+                                  (view.actionHint.tone === 'urgent' ||
+                                    view.actionHint.tone === 'action') && (
+                                    <span
+                                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${actionToneClasses[view.actionHint.tone]}`}
+                                    >
+                                      {view.actionHint.label}
+                                    </span>
+                                  )}
+                                {view.projectName && !scopeCurrentProjectOnly && !view.issueCode && (
+                                  <span className="text-xs text-on-surface-variant">
+                                    · {view.projectName}
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* Line 3: Actual Context Excerpt (QA Failure Reason / Note / Comment) */}
+                              {view.contextExcerpt && (
+                                <div className="mt-xs rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2 text-body-sm text-on-surface">
+                                  {view.contextLabel && (
+                                    <span className="mr-1.5 font-semibold text-on-surface-variant">
+                                      {view.contextLabel}:
+                                    </span>
+                                  )}
+                                  <span className="break-words">{view.contextExcerpt}</span>
+                                </div>
+                              )}
+
+                              {/* Line 4: 1-Click Action Row */}
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-xs">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {view.ctaPath && view.ctaLabel && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDirectAction(thread)}
+                                      className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1 text-xs font-semibold text-on-primary hover:bg-primary-container transition-colors"
+                                    >
+                                      <span>{view.ctaLabel}</span>
+                                      <ArrowRight size={13} />
+                                    </button>
+                                  )}
+
+                                  {thread.notifications.length > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenThread(thread)}
+                                      className="rounded-md border border-outline-variant bg-surface px-2.5 py-1 text-xs font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"
+                                    >
+                                      View {thread.notifications.length} updates
+                                    </button>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      hasUnread
+                                        ? void markThreadAsRead(thread.notifications)
+                                        : void markThreadAsUnread(thread.notifications)
+                                    }
+                                    title={hasUnread ? 'Mark as read' : 'Mark as unread'}
+                                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"
+                                  >
+                                    <MailOpen size={13} />
+                                    <span>{hasUnread ? 'Mark read' : 'Mark unread'}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteThread(thread.notifications)}
+                                    title="Remove notification"
+                                    aria-label="Remove notification"
+                                    className="inline-flex items-center rounded-md p-1.5 text-on-surface-variant hover:bg-rose-500/10 hover:text-error transition-colors"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              </section>
+            </div>
           )}
         </main>
       </div>
@@ -578,18 +983,22 @@ function Notifications() {
             }}
           />
           <div
-            className="fixed z-50 w-44 rounded-md border border-outline-variant bg-surface-container-lowest py-xs shadow-sm"
+            className="fixed z-50 w-44 rounded-lg border border-outline-variant bg-surface-container-lowest py-xs shadow-md"
             style={{ top: contextMenu.y, left: contextMenu.x }}
           >
             <button
               type="button"
               onClick={() => {
-                markThreadAsUnread(contextMenu.thread.notifications)
+                if (contextMenu.thread.unreadCount > 0) {
+                  void markThreadAsRead(contextMenu.thread.notifications)
+                } else {
+                  void markThreadAsUnread(contextMenu.thread.notifications)
+                }
                 setContextMenu(null)
               }}
-              className="block w-full px-sm py-xs text-left text-body-md text-on-surface hover:bg-surface-container transition-colors"
+              className="block w-full px-sm py-xs text-left text-body-sm text-on-surface hover:bg-surface-container transition-colors"
             >
-              Mark as unread
+              {contextMenu.thread.unreadCount > 0 ? 'Mark as read' : 'Mark as unread'}
             </button>
             <button
               type="button"
@@ -597,21 +1006,24 @@ function Notifications() {
                 deleteThread(contextMenu.thread.notifications)
                 setContextMenu(null)
               }}
-              className="block w-full px-sm py-xs text-left text-body-md text-error hover:bg-rose-500/10 transition-colors"
+              className="block w-full px-sm py-xs text-left text-body-sm text-error hover:bg-rose-500/10 transition-colors"
             >
-              Delete thread
+              Remove notification
             </button>
           </div>
         </>
       )}
 
       {pendingDelete && (
-        <div className="fixed bottom-lg left-1/2 z-50 flex -translate-x-1/2 items-center gap-sm rounded-md border border-outline-variant bg-surface-container-lowest px-md py-xs shadow-sm">
-          <span className="text-body-md text-on-surface">Thread removed from dispatch</span>
+        <div
+          role="status"
+          className="fixed bottom-lg left-1/2 z-50 flex -translate-x-1/2 items-center gap-sm rounded-lg border border-outline-variant bg-surface-container-lowest px-md py-sm shadow-lg"
+        >
+          <span className="text-body-sm text-on-surface">Notification removed</span>
           <button
             type="button"
             onClick={undoDelete}
-            className="font-mono text-code-xs font-semibold text-primary hover:underline"
+            className="text-body-sm font-semibold text-primary hover:underline"
           >
             Undo
           </button>

@@ -1,12 +1,16 @@
 import {
+  AlertTriangle,
   Archive,
   ArrowLeftRight,
   ArrowRight,
   Bell,
+  Bot,
   Bug,
   Check,
+  CheckCheck,
   ChevronDown,
   CircleCheck,
+  Clock,
   HelpCircle,
   LayoutGrid,
   PanelLeft,
@@ -25,10 +29,37 @@ import { useAuth } from '../contexts/AuthContext'
 import { useProject } from '../contexts/ProjectContext'
 import { useSidebar } from '../contexts/SidebarContext'
 import { useRealtimeSync } from '../hooks/useRealtimeSync'
+import {
+  fetchLiveRemindersData,
+  fetchNotificationsData,
+  invalidateNotificationsCache,
+  type EnrichedNotificationItem,
+} from '../lib/cache'
+import {
+  buildNotificationThreads,
+  formatRelativeTime,
+  type LiveRemindersBundle,
+  type NotificationBadgeTone,
+  type NotificationThread,
+} from '../lib/notifications'
 import { resolveProjectSwitchDestination } from '../lib/projectSwitch'
 import { buildIssueSearchOrFilter, parseSearchIssueNumber } from '../lib/searchFilter'
 import { supabase } from '../lib/supabase'
 import type { IssuePriority, IssueStatus, Project, ProjectRole } from '../lib/database.types'
+
+const NOTIF_BADGE_CLASS: Record<NotificationBadgeTone, string> = {
+  primary: 'bg-primary-fixed/50 text-primary',
+  amber: 'bg-amber-500/10 text-amber-800',
+  emerald: 'bg-emerald-500/10 text-emerald-700',
+  rose: 'bg-rose-500/10 text-rose-700',
+  neutral: 'bg-surface-container text-on-surface-variant',
+}
+
+const EMPTY_REMINDERS: LiveRemindersBundle = {
+  deadlineAlerts: [],
+  pendingFindings: [],
+  pendingInvitesCount: 0,
+}
 
 const ROLE_PILL: Record<ProjectRole, { label: string; className: string }> = {
   OWNER: {
@@ -71,6 +102,10 @@ function TopBar() {
   const [pendingSwitchProject, setPendingSwitchProject] = useState<Project | null>(null)
   const [unreadCount, setUnreadCount] = useState<number>(0)
   const [hasPendingInvite, setHasPendingInvite] = useState(false)
+  const [notifMenuOpen, setNotifMenuOpen] = useState(false)
+  const [notifLoading, setNotifLoading] = useState(false)
+  const [notifItems, setNotifItems] = useState<EnrichedNotificationItem[]>([])
+  const [notifReminders, setNotifReminders] = useState<LiveRemindersBundle>(EMPTY_REMINDERS)
 
   // Direct Search State
   const [searchFocused, setSearchFocused] = useState(false)
@@ -81,6 +116,7 @@ function TopBar() {
 
   const searchInputRef = useRef<HTMLInputElement>(null)
   const searchContainerRef = useRef<HTMLDivElement>(null)
+  const notifContainerRef = useRef<HTMLDivElement>(null)
 
   const activeProjectId = currentProject?.id ?? null
   const requestProjectSwitch = useCallback(
@@ -142,7 +178,7 @@ function TopBar() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])
 
-  // Close search dropdown on click outside
+  // Close search & notification popovers on click outside or Escape
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (
@@ -151,10 +187,26 @@ function TopBar() {
       ) {
         setSearchFocused(false)
       }
+      if (
+        notifContainerRef.current &&
+        !notifContainerRef.current.contains(e.target as Node)
+      ) {
+        setNotifMenuOpen(false)
+      }
+    }
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setNotifMenuOpen(false)
+        setProjectMenuOpen(false)
+      }
     }
 
     document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
+    window.addEventListener('keydown', handleEscape)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      window.removeEventListener('keydown', handleEscape)
+    }
   }, [])
 
   // Realtime search issues in current project
@@ -350,6 +402,92 @@ function TopBar() {
       .eq('status', 'PENDING')
       .then(({ count }) => setHasPendingInvite(!!count && count > 0))
   }, [user?.email])
+
+  const loadNotifPreview = useCallback(
+    async (forceRefresh = false) => {
+      if (!user) return
+      setNotifLoading(true)
+      try {
+        const [items, reminders] = await Promise.all([
+          fetchNotificationsData(user.id, { forceRefresh }),
+          fetchLiveRemindersData(user.id, user.email, projects, getProjectRole, {
+            forceRefresh,
+          }).catch(() => EMPTY_REMINDERS),
+        ])
+        setNotifItems(items)
+        setNotifReminders(reminders)
+        setUnreadCount(items.filter((n) => !n.is_read).length)
+      } catch {
+        // Keep popover resilient on transient errors
+      } finally {
+        setNotifLoading(false)
+      }
+    },
+    [user, projects, getProjectRole],
+  )
+
+  const handleToggleNotifMenu = () => {
+    setProjectMenuOpen(false)
+    setSearchFocused(false)
+    const nextOpen = !notifMenuOpen
+    setNotifMenuOpen(nextOpen)
+    if (nextOpen) {
+      void loadNotifPreview(false)
+    }
+  }
+
+  const openFromNotif = (path: string, projectId: string | null) => {
+    setNotifMenuOpen(false)
+    if (
+      projectId &&
+      currentProject?.id !== projectId &&
+      projects.some((p) => p.id === projectId)
+    ) {
+      startTransition(() => {
+        setCurrentProjectId(projectId)
+      })
+    }
+    navigate(path)
+  }
+
+  const handlePopoverThreadClick = async (thread: NotificationThread) => {
+    const unreadIds = thread.notifications.filter((n) => !n.is_read).map((n) => n.id)
+    if (unreadIds.length > 0 && user?.id) {
+      const now = new Date().toISOString()
+      setNotifItems((prev) =>
+        prev.map((n) =>
+          unreadIds.includes(n.id) ? { ...n, is_read: true, read_at: now } : n,
+        ),
+      )
+      setUnreadCount((c) => Math.max(0, c - unreadIds.length))
+      invalidateNotificationsCache(user.id)
+      void supabase
+        .from('notifications')
+        .update({ is_read: true, read_at: now })
+        .in('id', unreadIds)
+    }
+    const target = thread.latestPresentation.ctaPath ?? '/notifications'
+    openFromNotif(target, thread.projectId)
+  }
+
+  const handlePopoverMarkAllRead = async () => {
+    if (!user?.id) return
+    const unreadIds = notifItems.filter((n) => !n.is_read).map((n) => n.id)
+    if (unreadIds.length === 0) return
+    const now = new Date().toISOString()
+    setNotifItems((prev) => prev.map((n) => ({ ...n, is_read: true, read_at: now })))
+    setUnreadCount(0)
+    invalidateNotificationsCache(user.id)
+    await supabase
+      .from('notifications')
+      .update({ is_read: true, read_at: now })
+      .in('id', unreadIds)
+  }
+
+  const previewThreads = useMemo(
+    () => buildNotificationThreads(notifItems, user?.id, getProjectRole).slice(0, 5),
+    [notifItems, user?.id, getProjectRole],
+  )
 
   const handleToggleSidebar = () => {
     if (window.innerWidth < 1024) {
@@ -607,21 +745,222 @@ function TopBar() {
 
       {/* Right side: Notifications, Project Switcher, Avatar */}
       <div className="col-start-2 row-start-1 flex shrink-0 items-center justify-self-end gap-xs sm:gap-sm">
-        {/* Notifications Button */}
-        <button
-          type="button"
-          title="Notifications"
-          aria-label="Notifications"
-          onClick={() => navigate('/notifications')}
-          className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-on-surface-variant hover:bg-surface-container-low"
-        >
-          <Bell size={20} />
-          {unreadCount > 0 && (
-            <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-error px-1 text-label-md font-bold text-on-error shadow-sm">
-              {unreadCount > 99 ? '99+' : unreadCount}
-            </span>
+        {/* Notifications Bell + Quick Preview Popover */}
+        <div ref={notifContainerRef} className="relative shrink-0">
+          <button
+            type="button"
+            title="Notifications"
+            aria-label="Notifications"
+            aria-expanded={notifMenuOpen}
+            aria-haspopup="dialog"
+            onClick={handleToggleNotifMenu}
+            className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-md transition-colors ${
+              notifMenuOpen
+                ? 'bg-surface-container text-primary'
+                : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'
+            }`}
+          >
+            <Bell size={20} />
+            {unreadCount > 0 ? (
+              <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-error px-1 text-xs font-bold text-on-error shadow-sm">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            ) : hasPendingInvite ? (
+              <span
+                aria-label="Pending project invitation"
+                className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-surface-container-lowest"
+              />
+            ) : null}
+          </button>
+
+          {notifMenuOpen && (
+            <div
+              role="dialog"
+              aria-label="Notifications preview"
+              className="fixed inset-x-4 top-16 z-50 overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[396px]"
+            >
+              {/* Popover Header */}
+              <div className="flex items-center justify-between gap-2 border-b border-outline-variant px-md py-sm">
+                <div className="flex items-center gap-2">
+                  <span className="text-body-md font-semibold text-on-surface">Notifications</span>
+                  {unreadCount > 0 && (
+                    <span className="rounded-full bg-primary-fixed/60 px-2 py-0.5 text-xs font-semibold text-primary">
+                      {unreadCount} unread
+                    </span>
+                  )}
+                </div>
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void handlePopoverMarkAllRead()}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                  >
+                    <CheckCheck size={13} />
+                    <span>Mark all read</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="max-h-[70vh] overflow-y-auto divide-y divide-outline-variant">
+                {/* Live Reminders Strip (Invites, AI Findings, Urgent Deadlines) */}
+                {(notifReminders.pendingInvitesCount > 0 ||
+                  notifReminders.pendingFindings.length > 0 ||
+                  notifReminders.deadlineAlerts.length > 0) && (
+                  <div className="bg-surface-container-low/70 p-sm space-y-1.5">
+                    <p className="px-1 text-xs font-semibold text-on-surface-variant">
+                      Needs attention
+                    </p>
+
+                    {notifReminders.pendingInvitesCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => openFromNotif('/projects/join', null)}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-sm py-xs text-left hover:bg-surface-container transition-colors"
+                      >
+                        <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-on-surface">
+                          <UserPlus size={14} className="shrink-0 text-primary" />
+                          <span className="truncate">
+                            {notifReminders.pendingInvitesCount} pending project{' '}
+                            {notifReminders.pendingInvitesCount === 1 ? 'invitation' : 'invitations'}
+                          </span>
+                        </span>
+                        <ArrowRight size={13} className="shrink-0 text-on-surface-variant" />
+                      </button>
+                    )}
+
+                    {notifReminders.pendingFindings.slice(0, 1).map((f) => (
+                      <button
+                        key={`pop-ai:${f.projectId}`}
+                        type="button"
+                        onClick={() => openFromNotif('/ai-findings', f.projectId)}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-sm py-xs text-left hover:bg-surface-container transition-colors"
+                      >
+                        <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-on-surface">
+                          <Bot size={14} className="shrink-0 text-primary" />
+                          <span className="truncate">
+                            [{f.projectKey}] {f.count} AI {f.count === 1 ? 'finding' : 'findings'} to review
+                          </span>
+                        </span>
+                        <ArrowRight size={13} className="shrink-0 text-on-surface-variant" />
+                      </button>
+                    ))}
+
+                    {notifReminders.deadlineAlerts.slice(0, 2).map((d) => (
+                      <button
+                        key={`pop-dl:${d.issueId}`}
+                        type="button"
+                        onClick={() => openFromNotif(d.ctaPath, d.projectId)}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-sm py-xs text-left hover:bg-surface-container transition-colors"
+                      >
+                        <span className="flex min-w-0 items-center gap-2 text-xs text-on-surface">
+                          {d.severity === 'due_soon' ? (
+                            <Clock size={14} className="shrink-0 text-primary" />
+                          ) : (
+                            <AlertTriangle
+                              size={14}
+                              className={`shrink-0 ${d.severity === 'overdue' ? 'text-rose-700' : 'text-amber-700'}`}
+                            />
+                          )}
+                          <span className="truncate">
+                            <span className="font-semibold">{d.severityLabel}:</span> {d.issueCode}{' '}
+                            {d.title}
+                          </span>
+                        </span>
+                        <ArrowRight size={13} className="shrink-0 text-on-surface-variant" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Recent Activity Preview */}
+                {notifLoading && previewThreads.length === 0 ? (
+                  <div className="p-lg text-center text-body-sm text-on-surface-variant">
+                    Loading notifications…
+                  </div>
+                ) : previewThreads.length === 0 ? (
+                  <div className="p-lg text-center">
+                    <p className="text-body-sm font-medium text-on-surface">No recent activity</p>
+                    <p className="mt-0.5 text-xs text-on-surface-variant">
+                      Assignments, QA results, and comments will appear here.
+                    </p>
+                  </div>
+                ) : (
+                  previewThreads.map((thread) => {
+                    const view = thread.latestPresentation
+                    const hasUnread = thread.unreadCount > 0
+                    return (
+                      <button
+                        key={thread.key}
+                        type="button"
+                        onClick={() => void handlePopoverThreadClick(thread)}
+                        className={`flex w-full items-start gap-sm px-md py-sm text-left transition-colors hover:bg-surface-container-low ${
+                          hasUnread ? 'bg-primary-fixed/10' : ''
+                        }`}
+                      >
+                        <div className="relative mt-0.5 shrink-0">
+                          <Avatar
+                            name={thread.latestNotification.actor?.full_name}
+                            avatarUrl={thread.latestNotification.actor?.avatar_url}
+                            size={30}
+                          />
+                          {hasUnread && (
+                            <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary ring-2 ring-surface-container-lowest" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-xs text-on-surface">
+                              <span className="font-semibold">{view.actorName}</span> {view.headline}
+                            </span>
+                            <span className="shrink-0 text-xs text-on-surface-variant">
+                              {formatRelativeTime(thread.latestNotification.created_at)}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {view.issueCode && (
+                              <span className="shrink-0 rounded bg-surface-container px-1.5 py-0.2 font-mono text-xs font-semibold text-on-surface">
+                                {view.issueCode}
+                              </span>
+                            )}
+                            <span className="truncate text-xs font-medium text-on-surface-variant">
+                              {thread.sourceTitle}
+                            </span>
+                            <span
+                              className={`ml-auto shrink-0 rounded-full px-2 py-0.2 text-xs font-semibold ${NOTIF_BADGE_CLASS[view.badgeTone]}`}
+                            >
+                              {view.badgeLabel}
+                            </span>
+                          </div>
+                          {view.contextExcerpt && (
+                            <p className="truncate text-xs text-on-surface-variant">
+                              {view.contextLabel ? `${view.contextLabel}: ` : ''}
+                              {view.contextExcerpt}
+                            </p>
+                          )}
+                        </div>
+                      </button>
+                    )
+                  })
+                )}
+              </div>
+
+              {/* Popover Footer */}
+              <div className="border-t border-outline-variant bg-surface-container-low/50 p-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotifMenuOpen(false)
+                    navigate('/notifications')
+                  }}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg py-xs text-xs font-semibold text-primary hover:bg-surface-container transition-colors"
+                >
+                  <span>View all notifications</span>
+                  <ArrowRight size={13} />
+                </button>
+              </div>
+            </div>
           )}
-        </button>
+        </div>
 
         <div className="hidden h-8 w-px shrink-0 bg-outline-variant md:block" />
 
@@ -629,7 +968,10 @@ function TopBar() {
         <div className="relative shrink-0">
           <button
             type="button"
-            onClick={() => setProjectMenuOpen((v) => !v)}
+            onClick={() => {
+              setNotifMenuOpen(false)
+              setProjectMenuOpen((v) => !v)
+            }}
             aria-expanded={projectMenuOpen}
             aria-haspopup="menu"
             title={

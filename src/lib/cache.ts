@@ -3,8 +3,8 @@ import type {
   Issue,
   IssuePriority,
   IssueStatus,
-  Notification,
   NotificationPreferences,
+  Project,
   ProjectDashboardStats,
   ProjectInvitation,
   ProjectRole,
@@ -12,6 +12,14 @@ import type {
 } from './database.types'
 import type { DeadlineFilter, DeadlineSort } from './deadlines'
 import type { IssueLifecycle } from './issueWork'
+import {
+  buildDeadlineAlerts,
+  type DeadlineAlertRow,
+  type LiveRemindersBundle,
+  type NotificationQaContext,
+  type PendingAiFindingAlert,
+  type RichNotificationItem,
+} from './notifications'
 
 import { MemoryCache } from './memoryCache'
 
@@ -21,6 +29,7 @@ export const queryCache = new MemoryCache()
 
 export function invalidateProjectCache(projectId: string): void {
   queryCache.invalidate(new RegExp(`^(dashboard|issues|mytasks|members|project_settings):${projectId}`))
+  queryCache.invalidate(/^live_reminders:/)
 }
 
 export function invalidateMyTasksCache(projectId?: string, userId?: string): void {
@@ -39,9 +48,9 @@ export function invalidateMembersCache(projectId: string): void {
 
 export function invalidateNotificationsCache(userId?: string): void {
   if (userId) {
-    queryCache.invalidate(new RegExp(`^notifications:${userId}`))
+    queryCache.invalidate(new RegExp(`^(notifications|live_reminders):${userId}`))
   } else {
-    queryCache.invalidate(new RegExp(`^notifications:`))
+    queryCache.invalidate(/^(notifications|live_reminders):/)
   }
 }
 
@@ -388,17 +397,7 @@ export function prefetchMembersData(projectId: string): void {
 // 5. Notifications Cache, Fetcher & Prefetcher
 // ---------------------------------------------------------------------------
 
-export type EnrichedNotificationItem = Notification & {
-  actor: { full_name: string | null; avatar_url: string | null } | null
-  project: { name: string; key: string } | null
-  issue: {
-    id: string
-    issue_number: number
-    title: string
-    status: IssueStatus
-    priority: IssuePriority
-  } | null
-}
+export type EnrichedNotificationItem = RichNotificationItem
 
 export async function fetchNotificationsData(
   userId: string,
@@ -415,16 +414,169 @@ export async function fetchNotificationsData(
   const { data, error } = await supabase
     .from('notifications')
     .select(
-      '*, actor:profiles!notifications_actor_id_fkey(full_name, avatar_url), project:projects!notifications_project_id_fkey(name, key), issue:issues!notifications_issue_id_fkey(id, issue_number, title, status, priority)',
+      '*, actor:profiles!notifications_actor_id_fkey(full_name, avatar_url), project:projects!notifications_project_id_fkey(name, key), issue:issues!notifications_issue_id_fkey(id, issue_number, title, status, priority, assignee_id, reporter_id, resolve_by, deadline_mode)',
     )
     .eq('recipient_id', userId)
     .order('created_at', { ascending: false })
     .limit(100)
 
   if (error) throw error
-  const result = (data as unknown as EnrichedNotificationItem[]) ?? []
+  const result = ((data as unknown as EnrichedNotificationItem[]) ?? []).map((item) => ({
+    ...item,
+    latestQa: null as NotificationQaContext | null,
+  }))
+
+  // Batch-enrich QA_FAILED / QA_PASSED notifications with their latest verification note / failure reason
+  const qaIssueIds = Array.from(
+    new Set(
+      result
+        .filter((n) => (n.type === 'QA_FAILED' || n.type === 'QA_PASSED') && n.issue_id)
+        .map((n) => n.issue_id as string),
+    ),
+  ).slice(0, 40)
+
+  if (qaIssueIds.length > 0) {
+    try {
+      const { data: qaRows } = await supabase
+        .from('qa_verifications')
+        .select('issue_id, result, failure_reason, comment, verified_at')
+        .in('issue_id', qaIssueIds)
+        .order('verified_at', { ascending: false })
+        .limit(Math.max(qaIssueIds.length * 3, 20))
+
+      if (qaRows && qaRows.length > 0) {
+        const qaByIssueAndResult = new Map<string, NotificationQaContext>()
+        for (const row of qaRows) {
+          const compositeKey = `${row.issue_id}:${row.result}`
+          if (!qaByIssueAndResult.has(compositeKey)) {
+            qaByIssueAndResult.set(compositeKey, {
+              result: row.result,
+              failure_reason: row.failure_reason,
+              comment: row.comment,
+              verified_at: row.verified_at,
+            })
+          }
+        }
+        for (const item of result) {
+          if (!item.issue_id) continue
+          if (item.type === 'QA_FAILED') {
+            item.latestQa = qaByIssueAndResult.get(`${item.issue_id}:FAILED`) ?? null
+          } else if (item.type === 'QA_PASSED') {
+            item.latestQa = qaByIssueAndResult.get(`${item.issue_id}:PASSED`) ?? null
+          }
+        }
+      }
+    } catch {
+      // Optional enrichment must never break notifications loading
+    }
+  }
+
   queryCache.set(cacheKey, result, options?.ttlMs ?? DEFAULT_TTL_MS, scopeVersion)
   return result
+}
+
+export async function fetchLiveRemindersData(
+  userId: string,
+  userEmail: string | null | undefined,
+  projects: readonly Pick<Project, 'id' | 'key' | 'name'>[],
+  getRole: (projectId: string) => ProjectRole | null,
+  options?: { forceRefresh?: boolean; ttlMs?: number },
+): Promise<LiveRemindersBundle> {
+  const scopeVersion = queryCache.scopeVersion
+  const cacheKey = `live_reminders:${userId}`
+
+  if (!options?.forceRefresh) {
+    const cached = queryCache.get<LiveRemindersBundle>(cacheKey)
+    if (cached) return cached
+  }
+
+  const projectById = new Map(projects.map((p) => [p.id, p]))
+  const activeProjectIds = projects.map((p) => p.id)
+  const reviewerProjectIds = projects
+    .filter((p) => {
+      const role = getRole(p.id)
+      return role === 'OWNER' || role === 'QA'
+    })
+    .map((p) => p.id)
+
+  const deadlinesPromise =
+    activeProjectIds.length > 0
+      ? supabase
+          .from('v_issue_deadlines')
+          .select(
+            'id, project_id, issue_number, title, priority, status, assignee_id, reporter_id, resolve_by, start_by, ready_for_qa_by, qa_decision_by, deadline_mode, resolve_time, start_time, ready_for_qa_time, qa_decision_time, resolve_cutoff_at, start_cutoff_at, ready_for_qa_cutoff_at, qa_decision_cutoff_at, start_timezone, ready_for_qa_timezone, qa_decision_timezone, resolve_timezone, deadline_timezone, work_cycle, work_started_at, ready_for_qa_at, qa_decided_at, completed_at, is_overdue, has_missed_target, is_due_soon, next_deadline_at',
+          )
+          .in('project_id', activeProjectIds)
+          .neq('status', 'DONE')
+          .neq('deadline_mode', 'none')
+          .or(`assignee_id.eq.${userId},reporter_id.eq.${userId}`)
+          .limit(40)
+      : Promise.resolve({ data: [], error: null })
+
+  const findingsPromise =
+    reviewerProjectIds.length > 0
+      ? supabase
+          .from('ai_findings')
+          .select('id, project_id, title, created_at')
+          .in('project_id', reviewerProjectIds)
+          .eq('status', 'PENDING')
+          .order('created_at', { ascending: false })
+          .limit(50)
+      : Promise.resolve({ data: [], error: null })
+
+  const invitesPromise = userEmail
+    ? supabase
+        .from('project_invitations')
+        .select('id', { count: 'exact', head: true })
+        .eq('email', userEmail.toLowerCase())
+        .eq('status', 'PENDING')
+    : Promise.resolve({ count: 0, error: null })
+
+  const [deadlinesRes, findingsRes, invitesRes] = await Promise.all([
+    deadlinesPromise,
+    findingsPromise,
+    invitesPromise,
+  ])
+
+  const deadlineRows: DeadlineAlertRow[] = ((deadlinesRes.data ?? []) as unknown as Omit<DeadlineAlertRow, 'project'>[]).map(
+    (row) => {
+      const proj = projectById.get(row.project_id)
+      return {
+        ...row,
+        project: proj ? { id: proj.id, key: proj.key, name: proj.name } : null,
+      }
+    },
+  )
+
+  const deadlineAlerts = buildDeadlineAlerts(deadlineRows, userId, getRole)
+
+  const findingsByProject = new Map<string, PendingAiFindingAlert>()
+  for (const row of findingsRes.data ?? []) {
+    const proj = projectById.get(row.project_id)
+    if (!proj) continue
+    const existing = findingsByProject.get(row.project_id)
+    if (!existing) {
+      findingsByProject.set(row.project_id, {
+        projectId: proj.id,
+        projectKey: proj.key,
+        projectName: proj.name,
+        count: 1,
+        latestTitle: row.title,
+        latestCreatedAt: row.created_at,
+      })
+    } else {
+      existing.count += 1
+    }
+  }
+
+  const bundle: LiveRemindersBundle = {
+    deadlineAlerts,
+    pendingFindings: Array.from(findingsByProject.values()),
+    pendingInvitesCount: invitesRes.count ?? 0,
+  }
+
+  queryCache.set(cacheKey, bundle, options?.ttlMs ?? DEFAULT_TTL_MS, scopeVersion)
+  return bundle
 }
 
 export function prefetchNotificationsData(userId: string): void {
